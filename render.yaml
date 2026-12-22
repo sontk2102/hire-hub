@@ -1,0 +1,29 @@
+# Render Blueprint: one free web service (React + FastAPI in one Docker
+# image) plus one free PostgreSQL database.
+# Deploy: push this repo to GitHub, then in Render choose
+# New -> Blueprint and select the repository.
+services:
+  - type: web
+    name: hirehub
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    envVars:
+      - key: DATABASE_URL
+        fromDatabase:
+          name: hirehub-db
+          property: connectionString
+      - key: SECRET_KEY
+        generateValue: true
+      - key: ENVIRONMENT
+        value: production
+      # Public demo accounts so visitors can try both roles immediately.
+      - key: SEED_DEMO_DATA
+        value: "true"
+
+databases:
+  - name: hirehub-db
+    plan: free
+    databaseName: hirehub
+    user: hirehub

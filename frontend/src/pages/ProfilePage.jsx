@@ -1,0 +1,109 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useState } from "react";
+import { useForm } from "react-hook-form";
+import { fetchProfile, updateProfile } from "../api/profile";
+import { useAuth } from "../features/auth/AuthContext";
+
+const FIELDS = {
+  candidate: [
+    { name: "headline", label: "Tiêu đề nghề nghiệp", placeholder: "Fullstack Developer" },
+    { name: "location", label: "Địa điểm", placeholder: "TP. Hồ Chí Minh" },
+    { name: "resume_url", label: "Link CV", placeholder: "https://..." },
+    { name: "bio", label: "Giới thiệu", textarea: true },
+  ],
+  company: [
+    { name: "name", label: "Tên công ty" },
+    { name: "location", label: "Địa điểm", placeholder: "TP. Hồ Chí Minh" },
+    { name: "website", label: "Website", placeholder: "https://..." },
+    { name: "logo_url", label: "Link logo", placeholder: "https://..." },
+    { name: "description", label: "Giới thiệu công ty", textarea: true },
+  ],
+};
+
+export default function ProfilePage() {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [saved, setSaved] = useState(false);
+  const fields = FIELDS[user.role];
+
+  const { data, isLoading, isError } = useQuery({
+    queryKey: ["profile", user.role],
+    queryFn: () => fetchProfile(user.role),
+  });
+
+  const { register, handleSubmit, reset, formState } = useForm();
+
+  useEffect(() => {
+    if (data) {
+      reset(
+        Object.fromEntries(fields.map((field) => [field.name, data[field.name] ?? ""])),
+      );
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, reset]);
+
+  const mutation = useMutation({
+    mutationFn: (values) =>
+      updateProfile(
+        user.role,
+        Object.fromEntries(
+          Object.entries(values).map(([key, value]) => [key, value.trim() || null]),
+        ),
+      ),
+    onSuccess: () => {
+      setSaved(true);
+      queryClient.invalidateQueries({ queryKey: ["profile", user.role] });
+    },
+  });
+
+  if (isLoading) return <p>Đang tải hồ sơ...</p>;
+  if (isError) return <p className="text-red-600">Không tải được hồ sơ, hãy thử lại.</p>;
+
+  return (
+    <form
+      onSubmit={handleSubmit((values) => {
+        setSaved(false);
+        mutation.mutate(values);
+      })}
+      className="mx-auto max-w-2xl rounded-3xl bg-white p-8 shadow-sm"
+    >
+      <h1 className="text-2xl font-bold">
+        {user.role === "company" ? "Hồ sơ công ty" : "Hồ sơ ứng viên"}
+      </h1>
+      <p className="mt-1 text-sm text-slate-500">
+        {user.full_name} · {user.email}
+      </p>
+
+      {fields.map((field) => (
+        <div key={field.name} className="mt-5">
+          <label className="block text-sm font-medium">{field.label}</label>
+          {field.textarea ? (
+            <textarea
+              rows={4}
+              className="mt-1 w-full rounded-lg border px-3 py-2"
+              {...register(field.name)}
+            />
+          ) : (
+            <input
+              placeholder={field.placeholder}
+              className="mt-1 w-full rounded-lg border px-3 py-2"
+              {...register(field.name)}
+            />
+          )}
+        </div>
+      ))}
+
+      {mutation.isError && (
+        <p className="mt-4 text-sm text-red-600">Lưu thất bại, hãy thử lại.</p>
+      )}
+      {saved && <p className="mt-4 text-sm text-green-600">Đã lưu hồ sơ.</p>}
+
+      <button
+        disabled={formState.isSubmitting || mutation.isPending}
+        className="mt-6 rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white disabled:opacity-60"
+      >
+        {mutation.isPending ? "Đang lưu..." : "Lưu hồ sơ"}
+      </button>
+    </form>
+  );
+}

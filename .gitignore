@@ -1,0 +1,22 @@
+# Env & secrets
+.env
+**/.env
+!.env.example
+!**/.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Node
+node_modules/
+dist/
+
+# Misc
+.DS_Store
+*.log
+
+# Built frontend copied here only for single-service deploy
+backend/static/
