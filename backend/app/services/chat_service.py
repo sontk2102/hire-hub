@@ -28,6 +28,13 @@ from app.schemas.chat import (
     MessageResponse,
     ParticipantSummary,
 )
+from app.models.notification import Notification
+from app.services import notification_service
+from app.services.chat_realtime import chat_manager
+from app.services.notification_service import (
+    NotificationPublishEvent,
+    PendingNotificationEvent,
+)
 from app.services.profile_service import get_company
 
 SENDABLE_STATUSES = frozenset(
@@ -360,10 +367,12 @@ def send_message(
     conversation_id: int,
     body: str,
     client_message_id: str | None = None,
-) -> tuple[MessageResponse, bool]:
-    """Store a message. Returns (message, created); a retry with the
-    same client_message_id returns the stored row with created=False
-    and is not broadcast again."""
+) -> tuple[MessageResponse, bool, list[NotificationPublishEvent]]:
+    """Store a message. Returns (message, created, notification
+    events to publish after commit); a retry with the same
+    client_message_id returns the stored row with created=False,
+    is not broadcast again, and does not create or update a
+    notification."""
     if not isinstance(body, str):
         raise ChatValidationError("Message body must be text")
     if client_message_id is not None and not isinstance(
@@ -406,7 +415,7 @@ def send_message(
                     "client_message_id was already used for a "
                     "different message"
                 )
-            return _message_response(existing), False
+            return _message_response(existing), False, []
 
     if application.status not in SENDABLE_STATUSES:
         raise ChatStateError(
@@ -429,10 +438,46 @@ def send_message(
     db.add(message)
     conversation.last_message_at = now
     conversation.updated_at = now
+    pending: list[PendingNotificationEvent] = []
     try:
+        db.flush()  # assign message.id inside the transaction
+        recipient_id = conversation.other_participant_id(user.id)
+        # No inbox noise for someone already looking at this
+        # conversation: their chat socket receives the message
+        # itself. Everyone else gets one aggregated unread
+        # notification per conversation (see notification_service).
+        if not chat_manager.is_online(conversation_id, recipient_id):
+            if user.id == conversation.company_user_id:
+                actor_name = (
+                    conversation.company_user.company.name
+                    if conversation.company_user.company
+                    else user.full_name
+                )
+            else:
+                actor_name = user.full_name
+            notification, created = (
+                notification_service.upsert_chat_notification(
+                    db,
+                    recipient_id=recipient_id,
+                    actor_id=user.id,
+                    actor_name=actor_name,
+                    preview=body,
+                    conversation_id=conversation_id,
+                    application_id=conversation.application_id,
+                    job_id=conversation.application.job_id,
+                    job_title=conversation.application.job.title,
+                    latest_message_id=message.id,
+                )
+            )
+            event = notification_service.pending_event(
+                notification, created=created
+            )
+            if event is not None:
+                pending.append(event)
         db.commit()
     except IntegrityError:
         # Concurrent retry with the same client_message_id won.
+        # Message and notification roll back together.
         db.rollback()
         if not client_message_id:
             raise
@@ -444,10 +489,11 @@ def send_message(
             )
         )
         if existing is not None:
-            return _message_response(existing), False
+            return _message_response(existing), False, []
         raise
     db.refresh(message)
-    return _message_response(message), True
+    events = notification_service.materialize_events(db, pending)
+    return _message_response(message), True, events
 
 
 def mark_read(
@@ -455,9 +501,12 @@ def mark_read(
     user: User,
     conversation_id: int,
     up_to_message_id: int | None = None,
-) -> tuple[int, object, int | None]:
+) -> tuple[int, object, int | None, list[NotificationPublishEvent]]:
     """Mark the other party's messages read. Returns
-    (count, read_at, max_message_id) for the read-receipt event."""
+    (count, read_at, max_message_id, notification events) for the
+    read-receipt event. The aggregated chat notification for this
+    conversation is marked read in the same transaction, so the
+    notification badge cannot outlive the chat unread state."""
     get_conversation_for_user(db, user, conversation_id)
     now = utcnow()
     conditions = [
@@ -471,8 +520,45 @@ def mark_read(
     result = db.execute(
         update(Message).where(*conditions).values(read_at=now)
     )
+    pending: list[PendingNotificationEvent] = []
+    # A partial mark-read (up_to an older message) must not clear
+    # the notification while newer messages are still unread.
+    remaining_unread = db.scalar(
+        select(func.count())
+        .select_from(Message)
+        .where(
+            Message.conversation_id == conversation_id,
+            Message.sender_id != user.id,
+            Message.read_at.is_(None),
+        )
+    )
+    notification = None
+    if not remaining_unread:
+        notification = db.scalar(
+            select(Notification).where(
+                Notification.aggregation_key
+                == notification_service.chat_aggregation_key(
+                    conversation_id, user.id
+                ),
+                Notification.recipient_id == user.id,
+                Notification.read_at.is_(None),
+                Notification.deleted_at.is_(None),
+            )
+        )
+    if notification is not None:
+        notification.read_at = now
+        notification.aggregation_key = None
+        notification.updated_at = now
+        pending.append(
+            PendingNotificationEvent(
+                recipient_id=user.id,
+                kind="notification_updated",
+                notification_id=notification.id,
+            )
+        )
     db.commit()
-    return result.rowcount or 0, now, max_id
+    events = notification_service.materialize_events(db, pending)
+    return result.rowcount or 0, now, max_id, events
 
 
 def unread_count(db: Session, user: User) -> tuple[int, int]:

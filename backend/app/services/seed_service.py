@@ -20,8 +20,10 @@ from app.models.job import (
     JobStatus,
     JobType,
 )
+from app.models.notification import NotificationType
 from app.models.profile import CandidateProfile, Company
 from app.models.user import User, UserRole
+from app.services import notification_service
 from app.services.job_service import get_or_create_skills
 
 DEMO_PASSWORD = "Demo1234!"
@@ -273,6 +275,135 @@ def _seed_demo_chat(db: Session, candidate: User, company: Company) -> None:
         )
         conversation.last_message_at = now
 
+def _seed_demo_notifications(
+    db: Session, candidate: User, company: Company
+) -> None:
+    """Demo inbox rows matching the seeded application/chat.
+
+    Idempotent through dedupe keys: re-running the seed (every
+    restart/redeploy) never duplicates them, and a demo visitor
+    who read or deleted one does not get it back. The chat row
+    uses the normal aggregation key, so the next real message in
+    the demo conversation updates it instead of stacking a second
+    unread chat notification.
+    """
+    job = db.scalar(
+        select(Job)
+        .where(Job.company_id == company.id)
+        .order_by(Job.id)
+        .limit(1)
+    )
+    if job is None:
+        return
+    application = db.scalar(
+        select(Application).where(
+            Application.job_id == job.id,
+            Application.candidate_id == candidate.id,
+        )
+    )
+    if application is None:
+        return
+    notification_service.create_notification(
+        db,
+        recipient_id=company.owner_id,
+        actor_id=candidate.id,
+        type=NotificationType.APPLICATION_CREATED,
+        title="Có hồ sơ ứng tuyển mới",
+        body=(
+            f"{candidate.full_name} đã nộp hồ sơ cho vị trí "
+            f"“{job.title}”."
+        ),
+        link=f"/company/applications/{application.id}",
+        application_id=application.id,
+        job_id=job.id,
+        metadata={
+            "job_title": job.title,
+            "company_name": company.name,
+            "candidate_name": candidate.full_name,
+            "status": ApplicationStatus.PENDING.value,
+            "seed_demo": True,
+        },
+        dedupe_key=(
+            f"application_created:{application.id}:"
+            f"{application.created_at.isoformat()}"
+            f":recipient:{company.owner_id}"
+        ),
+    )
+    if application.status != ApplicationStatus.PENDING:
+        notification_service.create_notification(
+            db,
+            recipient_id=candidate.id,
+            actor_id=company.owner_id,
+            type=NotificationType.APPLICATION_STATUS_CHANGED,
+            title="Hồ sơ ứng tuyển đã được cập nhật",
+            body=(
+                f"Hồ sơ của bạn cho vị trí “{job.title}” tại "
+                f"{company.name} đang được xem xét."
+            ),
+            link="/candidate/applications",
+            application_id=application.id,
+            job_id=job.id,
+            metadata={
+                "job_title": job.title,
+                "company_name": company.name,
+                "previous_status": ApplicationStatus.PENDING.value,
+                "status": application.status.value,
+                "seed_demo": True,
+            },
+            dedupe_key=(
+                f"seed:application_status:{application.id}:"
+                f"{application.created_at.isoformat()}"
+                f":recipient:{candidate.id}"
+            ),
+        )
+    conversation = db.scalar(
+        select(Conversation).where(
+            Conversation.application_id == application.id
+        )
+    )
+    if conversation is None:
+        return
+    unread_company_message = db.scalar(
+        select(Message)
+        .where(
+            Message.conversation_id == conversation.id,
+            Message.sender_id == company.owner_id,
+            Message.read_at.is_(None),
+        )
+        .order_by(Message.id.desc())
+        .limit(1)
+    )
+    if unread_company_message is None:
+        return
+    notification_service.create_notification(
+        db,
+        recipient_id=candidate.id,
+        actor_id=company.owner_id,
+        type=NotificationType.CHAT_MESSAGE,
+        title=f"Tin nhắn mới từ {company.name}",
+        body=unread_company_message.body[:240],
+        link=f"/messages/{conversation.id}",
+        application_id=application.id,
+        job_id=job.id,
+        conversation_id=conversation.id,
+        metadata={
+            "message_count": 1,
+            "preview": unread_company_message.body[:240],
+            "latest_message_id": unread_company_message.id,
+            "sender_name": company.name,
+            "job_title": job.title,
+            "seed_demo": True,
+        },
+        dedupe_key=(
+            f"seed:chat_message:{conversation.id}:"
+            f"{conversation.created_at.isoformat()}"
+            f":recipient:{candidate.id}"
+        ),
+        aggregation_key=notification_service.chat_aggregation_key(
+            conversation.id, candidate.id
+        ),
+    )
+
 
 def seed_demo_data(db: Session) -> None:
     """Create demo accounts/skills/jobs if missing. Safe to run repeatedly;
@@ -316,6 +447,8 @@ def seed_demo_data(db: Session) -> None:
     _seed_demo_jobs(db, company)
     db.flush()
     _seed_demo_chat(db, candidate, company)
+    db.flush()
+    _seed_demo_notifications(db, candidate, company)
 
     if settings.environment.strip().lower() in {
         "development",

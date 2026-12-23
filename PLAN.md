@@ -273,8 +273,8 @@ PostgreSQL chạy bằng Docker Compose, thông tin kết nối để trong `.en
 
 ## 10. Cách viết vào CV
 
-- "Xây dựng HireHub — nền tảng tuyển dụng fullstack (React, FastAPI, PostgreSQL) với 2 vai trò candidate/company, phân quyền JWT + Argon2, rate limiting login/register, tìm kiếm/lọc/phân trang, nộp hồ sơ theo state machine, upload/snapshot CV PDF và dashboard cho cả hai phía (56 REST operation + 1 WebSocket endpoint, 7 migration Alembic)."
-- "Viết 59 test backend bằng pytest, đóng gói Docker Compose, deploy demo công khai trên Render kèm seed data/tài khoản demo; thiết lập workflow GitHub Actions chạy pytest + build frontend (chỉ ghi 'CI xanh' sau khi đã push và workflow chạy thành công trên GitHub)."
+- "Xây dựng HireHub — nền tảng tuyển dụng fullstack (React, FastAPI, PostgreSQL) với 2 vai trò candidate/company, phân quyền JWT + Argon2, rate limiting login/register, tìm kiếm/lọc/phân trang, nộp hồ sơ theo state machine, upload/snapshot CV PDF và dashboard cho cả hai phía (63 REST operation + 2 WebSocket endpoint, 8 migration Alembic)."
+- "Viết 68 test backend bằng pytest, đóng gói Docker Compose, deploy demo công khai trên Render kèm seed data/tài khoản demo; thiết lập workflow GitHub Actions chạy pytest + build frontend (chỉ ghi 'CI xanh' sau khi đã push và workflow chạy thành công trên GitHub)."
 
 (Gợi ý bullet đầy đủ cũng có trong README, mục "Gợi ý bullet cho CV".)
 
@@ -314,3 +314,52 @@ search nâng cao. (Chat realtime và admin panel ban đầu nằm ở đây, đ�
   uvicorn thật với 2 client WebSocket demo + admin khóa/mở/xem chat.
 - [ ] Push/deploy bản responsive + chat + admin khi người dùng nói
   deploy; kiểm chứng CI + Render sau khi đẩy.
+
+## 13. Notifications (local, chưa push/deploy)
+
+- [x] Model `notifications` + migration `0008`: recipient/actor,
+  type, title/body, link nội bộ, FK application/job/conversation
+  (`SET NULL`), `metadata` JSON đã lọc (không chứa lý do admin/
+  email/token), `dedupe_key` unique, `aggregation_key` unique khi
+  chat còn chưa đọc, `read_at`/`deleted_at` (xóa mềm để dedupe
+  không hồi sinh), `activity_at` cho thứ tự hộp thư; index theo
+  recipient + created/activity/read/deleted.
+- [x] API cố định: `GET /api/notifications?before_id=&limit=`,
+  `GET /api/notifications/unread-count`,
+  `POST /api/notifications/{id}/read`,
+  `POST /api/notifications/read-all`,
+  `DELETE /api/notifications/{id}` (204),
+  `POST /api/notifications/ws-ticket` (`{ticket, expires_in}`,
+  một lần, TTL 60s, chỉ lưu hash), `WS /api/ws/notifications`
+  (auth bằng ticket ở message đầu; `ready`/
+  `notification_created`/`notification_updated`/`unread_count`/
+  ping-pong; kiểm tra active + role mỗi event). Chỉ người nhận
+  truy cập được: guest 401, user khác/admin qua API thường 404.
+- [x] Sự kiện tạo trong cùng transaction với hành động gốc,
+  publish realtime sau commit (rollback không publish, không tự
+  thông báo): `application_created` → chủ công ty,
+  `application_status_changed` → ứng viên, `chat_message` →
+  người còn lại, `application_withdrawn` → công ty (snapshot
+  job/ứng viên, link danh sách ứng viên, không link hồ sơ/
+  conversation đã xóa), admin đóng/mở job → chủ công ty, admin
+  khóa/mở user → user đó (lưu khi khóa, thấy khi mở khóa; lý do
+  kiểm duyệt không lộ vào notification).
+- [x] Idempotent/gộp: nộp trùng, gửi lại trạng thái hiện tại,
+  retry `client_message_id`, admin no-op không tạo thêm; chat gộp
+  một thông báo chưa đọc theo conversation + recipient (cập nhật
+  preview/count/`updated_at`), đọc/xóa/đọc chat xong thì tin mới
+  tạo dòng mới, recipient đang có socket trong conversation thì
+  không tạo. Đóng/mở job và khóa/mở user lặp lại theo chu kỳ vẫn
+  thông báo mỗi lần thật (dedupe theo audit row).
+- [x] Seed demo notifications idempotent cho candidate/company;
+  9 test mới `test_notifications.py` (tổng 68 backend test pass),
+  migration `0008` upgrade → downgrade `0007` → upgrade trên
+  SQLite. Giới hạn: manager/ticket WebSocket ở bộ nhớ một
+  instance như chat; scale ngang cần Redis pub/sub + shared
+  ticket store.
+- [x] Frontend: chuông + badge unread trên header cả 3 role,
+  dropdown desktop/panel mobile, trang `/notifications` phân
+  trang/mark-all/xóa, click mark-read + điều hướng link nội bộ,
+  WebSocket reconnect + ticket mới + refetch, polling unread
+  fallback 30s khi socket lỗi, refetch khi focus/reconnect.
+  Chưa push/deploy.

@@ -2,7 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { fetchUnreadCount } from "../api/chat";
+import NotificationBell from "../components/NotificationBell";
 import { useAuth } from "../features/auth/AuthContext";
+import { NotificationsProvider } from "../features/notifications/NotificationsContext";
 
 export default function MainLayout() {
   const { user, logout } = useAuth();
@@ -62,6 +64,7 @@ export default function MainLayout() {
   ];
 
   return (
+    <NotificationsProvider>
     <div className="min-h-screen">
       <header className="sticky top-0 z-40 border-b bg-white/95 backdrop-blur">
         <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:py-4">
@@ -73,6 +76,7 @@ export default function MainLayout() {
             HireHub
           </Link>
 
+          <div className="flex min-w-0 items-center justify-end gap-2 sm:gap-3">
           {/* Desktop / tablet navigation */}
           <nav
             className="hidden min-w-0 items-center justify-end gap-4 text-sm font-medium md:flex lg:gap-5"
@@ -92,35 +96,40 @@ export default function MainLayout() {
                 )}
               </Link>
             ))}
-            {user ? (
-              <>
-                <span className="hidden max-w-44 truncate text-slate-500 lg:inline">
-                  {user.full_name} ({user.role})
-                </span>
-                <button
-                  onClick={handleLogout}
-                  className="min-h-11 shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-white"
-                >
-                  Đăng xuất
-                </button>
-              </>
-            ) : (
-              <>
-                <Link
-                  to="/login"
-                  className="whitespace-nowrap py-2 hover:text-indigo-600"
-                >
-                  Đăng nhập
-                </Link>
-                <Link
-                  to="/register"
-                  className="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-indigo-600 px-3 py-2 text-white"
-                >
-                  Đăng ký
-                </Link>
-              </>
-            )}
           </nav>
+
+          {/* Notifications bell: every role, desktop + mobile. The
+              "Tin nhắn" badge above stays chat-only. */}
+          {user && <NotificationBell />}
+
+          {user ? (
+            <div className="hidden items-center gap-4 text-sm font-medium md:flex lg:gap-5">
+              <span className="hidden max-w-44 truncate text-slate-500 lg:inline">
+                {user.full_name} ({user.role})
+              </span>
+              <button
+                onClick={handleLogout}
+                className="min-h-11 shrink-0 rounded-lg bg-slate-900 px-3 py-2 text-white"
+              >
+                Đăng xuất
+              </button>
+            </div>
+          ) : (
+            <div className="hidden items-center gap-4 text-sm font-medium md:flex lg:gap-5">
+              <Link
+                to="/login"
+                className="whitespace-nowrap py-2 hover:text-indigo-600"
+              >
+                Đăng nhập
+              </Link>
+              <Link
+                to="/register"
+                className="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-indigo-600 px-3 py-2 text-white"
+              >
+                Đăng ký
+              </Link>
+            </div>
+          )}
 
           {/* Mobile menu toggle */}
           <button
@@ -135,6 +144,7 @@ export default function MainLayout() {
               {menuOpen ? "✕" : "☰"}
             </span>
           </button>
+          </div>
         </div>
 
         {/* Mobile navigation panel */}
@@ -196,5 +206,6 @@ export default function MainLayout() {
         <Outlet />
       </main>
     </div>
+    </NotificationsProvider>
   );
 }

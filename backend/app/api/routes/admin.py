@@ -2,6 +2,7 @@
 guests get 401, candidate/company get 403."""
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_role
@@ -23,8 +24,9 @@ from app.schemas.admin import (
     AdminUserResponse,
     AdminUserStatusUpdate,
 )
-from app.services import admin_service
+from app.services import admin_service, notification_service
 from app.services.chat_realtime import chat_manager
+from app.services.notification_realtime import notification_manager
 from app.services.admin_service import AdminNotFoundError, AdminStateError
 
 router = APIRouter(prefix="/admin", tags=["admin"])
@@ -95,15 +97,26 @@ async def update_user_status(
     db: Session = Depends(get_db),
 ):
     try:
-        result = admin_service.set_user_active(
-            db, admin, user_id, data.is_active, data.reason
+        result, events = await run_in_threadpool(
+            admin_service.set_user_active,
+            db,
+            admin,
+            user_id,
+            data.is_active,
+            data.reason,
         )
     except (AdminNotFoundError, AdminStateError) as exc:
         _raise_for_error(exc)
+    # Committed already. For a lock, the per-event active check
+    # refuses delivery to the locked user's sockets (the row is
+    # stored and seen after unlock); for an unlock it pushes live.
+    await notification_service.publish_events(events)
     if not data.is_active:
-        # Cut live chat sockets immediately; a locked account must
-        # stop receiving realtime events, not just fail REST calls.
+        # Cut live chat + notification sockets immediately; a
+        # locked account must stop receiving realtime events, not
+        # just fail REST calls.
         await chat_manager.disconnect_user(user_id)
+        await notification_manager.disconnect_user(user_id)
     return result
 
 
@@ -143,18 +156,25 @@ def read_job(
 
 
 @router.patch("/jobs/{job_id}/status", response_model=AdminJobResponse)
-def update_job_status(
+async def update_job_status(
     job_id: int,
     data: AdminJobStatusUpdate,
     admin: User = Depends(admin_only),
     db: Session = Depends(get_db),
 ):
     try:
-        return admin_service.set_job_status(
-            db, admin, job_id, data.status, data.reason
+        result, events = await run_in_threadpool(
+            admin_service.set_job_status,
+            db,
+            admin,
+            job_id,
+            data.status,
+            data.reason,
         )
     except (AdminNotFoundError, AdminStateError) as exc:
         _raise_for_error(exc)
+    await notification_service.publish_events(events)
+    return result
 
 
 @router.get("/applications", response_model=AdminApplicationListResponse)

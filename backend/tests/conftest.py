@@ -9,6 +9,11 @@ from app.core.rate_limit import reset_auth_rate_limiter
 from app.db.base import Base
 from app.db.session import get_db
 from app.main import app
+from app.services.chat_realtime import chat_manager, ws_tickets
+from app.services.notification_realtime import (
+    notification_manager,
+    notification_ws_tickets,
+)
 
 engine = create_engine(
     "sqlite://",
@@ -33,8 +38,19 @@ def client():
     # Every test uses the same TestClient IP, so clear the in-memory auth
     # rate-limit counters or attempts would accumulate across tests.
     reset_auth_rate_limiter()
+    # In-memory sockets/tickets keyed by user/conversation ids,
+    # which SQLite reuses after drop_all: never leak them (a stale
+    # chat socket would suppress chat notifications) across tests.
+    chat_manager._rooms.clear()
+    ws_tickets.reset()
+    notification_manager.reset()
+    notification_ws_tickets.reset()
     app.dependency_overrides[get_db] = override_get_db
     with TestClient(app) as test_client:
         yield test_client
     app.dependency_overrides.clear()
     reset_auth_rate_limiter()
+    chat_manager._rooms.clear()
+    ws_tickets.reset()
+    notification_manager.reset()
+    notification_ws_tickets.reset()

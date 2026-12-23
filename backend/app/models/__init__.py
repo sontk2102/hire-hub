@@ -15,6 +15,7 @@ from app.models.job import (
     Skill,
     job_skills,
 )
+from app.models.notification import Notification, NotificationType
 from app.models.profile import CandidateProfile, Company
 from app.models.user import User, UserRole
 
@@ -31,6 +32,8 @@ __all__ = [
     "JobStatus",
     "JobType",
     "Message",
+    "Notification",
+    "NotificationType",
     "SavedJob",
     "Skill",
     "User",

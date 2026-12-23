@@ -18,7 +18,7 @@ from pathlib import PurePosixPath, PureWindowsPath
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-from sqlalchemy import delete, func, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, defer, joinedload
 
@@ -41,8 +41,23 @@ from app.schemas.application import (
     SavedJobResponse,
 )
 from app.schemas.job import JobResponse
+from app.models.chat import Conversation
+from app.models.notification import Notification, NotificationType
+from app.services import notification_service
 from app.services.job_service import get_owned_job
+from app.services.notification_service import (
+    NotificationPublishEvent,
+    PendingNotificationEvent,
+)
 from app.services.profile_service import get_company
+
+STATUS_LABELS = {
+    ApplicationStatus.PENDING: "đang chờ xử lý",
+    ApplicationStatus.REVIEWING: "đang được xem xét",
+    ApplicationStatus.INTERVIEW: "được mời phỏng vấn",
+    ApplicationStatus.OFFER: "nhận được đề nghị việc làm (offer)",
+    ApplicationStatus.REJECTED: "chưa phù hợp ở thời điểm này",
+}
 
 MAX_CV_SIZE_BYTES = 2 * 1024 * 1024  # 2 MB
 PDF_MAGIC = b"%PDF-"
@@ -182,7 +197,7 @@ def _get_published_job(db: Session, job_id: int) -> Job:
 
 def apply_to_job(
     db: Session, user: User, job_id: int, data: ApplicationCreate
-) -> ApplicationResponse:
+) -> tuple[ApplicationResponse, list[NotificationPublishEvent]]:
     job = _get_published_job(db, job_id)
     if (
         job.application_deadline is not None
@@ -201,6 +216,7 @@ def apply_to_job(
         )
     )
     if existing is not None:
+        # Duplicate apply: no new application, no new notification.
         raise DuplicateApplicationError(job_id)
     # Snapshot the candidate's current CV (if any) onto the
     # application. Later replace/delete of the current CV, or a first
@@ -225,17 +241,54 @@ def apply_to_job(
         cv_snapshotted_at=utcnow() if current_cv else None,
     )
     db.add(application)
+    pending: list[PendingNotificationEvent] = []
     try:
+        db.flush()  # assign application.id inside the transaction
+        company = job.company
+        notification, created = notification_service.create_notification(
+            db,
+            recipient_id=company.owner_id,
+            actor_id=user.id,
+            type=NotificationType.APPLICATION_CREATED,
+            title="Có hồ sơ ứng tuyển mới",
+            body=(
+                f"{user.full_name} đã nộp hồ sơ cho vị trí "
+                f"“{job.title}”."
+            ),
+            link=f"/company/applications/{application.id}",
+            application_id=application.id,
+            job_id=job.id,
+            metadata={
+                "job_title": job.title,
+                "company_name": company.name,
+                "candidate_name": user.full_name,
+                "status": ApplicationStatus.PENDING.value,
+            },
+            dedupe_key=(
+                f"application_created:{application.id}:"
+                f"{application.created_at.isoformat()}"
+                f":recipient:{company.owner_id}"
+            ),
+        )
+        event = notification_service.pending_event(
+            notification, created=created
+        )
+        if event is not None:
+            pending.append(event)
         db.commit()
     except IntegrityError as exc:  # race on the unique constraint
+        # Application and notification roll back together; nothing
+        # is published for the losing duplicate.
         db.rollback()
         raise DuplicateApplicationError(job_id) from exc
-    created = db.scalar(
+    created_application = db.scalar(
         _application_query().where(Application.id == application.id)
     )
-    if created is None:  # withdrawn/deleted in the instant after commit
+    if created_application is None:  # withdrawn in the instant after commit
         raise ApplicationNotFoundError(application.id)
-    return _responses(db, [created])[0]
+    # Publish payloads are built only now, after the commit.
+    events = notification_service.materialize_events(db, pending)
+    return _responses(db, [created_application])[0], events
 
 
 def list_candidate_applications(
@@ -252,9 +305,22 @@ def list_candidate_applications(
     return _paginate_applications(db, query, page, page_size)
 
 
-def withdraw_application(db: Session, user: User, application_id: int) -> None:
-    """A candidate may withdraw (delete) only their own pending application."""
-    application = db.get(Application, application_id)
+def withdraw_application(
+    db: Session, user: User, application_id: int
+) -> list[NotificationPublishEvent]:
+    """A candidate may withdraw (delete) only their own pending
+    application. The company owner is notified with a snapshot of
+    the job/candidate names and a link that stays valid after the
+    application (and its conversation) are deleted."""
+    application = db.scalar(
+        select(Application)
+        .options(
+            defer(Application.cv_data),
+            joinedload(Application.job).joinedload(Job.company),
+            joinedload(Application.candidate),
+        )
+        .where(Application.id == application_id)
+    )
     if application is None:
         raise ApplicationNotFoundError(application_id)
     if application.candidate_id != user.id:
@@ -263,6 +329,41 @@ def withdraw_application(db: Session, user: User, application_id: int) -> None:
         raise ApplicationStateError(
             "Only a pending application can be withdrawn"
         )
+    job = application.job
+    company = job.company
+    candidate_name = application.candidate.full_name
+    conversation_id = db.scalar(
+        select(Conversation.id).where(
+            Conversation.application_id == application_id
+        )
+    )
+    # Repoint earlier notifications for this application/conversation
+    # at pages that survive the deletion, and drop their FKs, so no
+    # inbox row links to a deleted application or conversation.
+    # Same transaction: if the conditional delete below loses a
+    # race, everything here rolls back with it.
+    stale = list(
+        db.scalars(
+            select(Notification).where(
+                or_(
+                    Notification.application_id == application_id,
+                    Notification.conversation_id == conversation_id
+                    if conversation_id is not None
+                    else Notification.id.is_(None),
+                )
+            )
+        )
+    )
+    for notification in stale:
+        if notification.type == NotificationType.CHAT_MESSAGE:
+            notification.link = "/messages"
+        elif notification.recipient_id == company.owner_id:
+            notification.link = f"/company/jobs/{job.id}/applications"
+        elif notification.recipient_id == user.id:
+            notification.link = "/candidate/applications"
+        notification.application_id = None
+        notification.conversation_id = None
+        notification.aggregation_key = None
     # Conditional delete: if the company moved the application out of
     # "pending" between our read and this delete, rowcount is 0 and we
     # must not delete a reviewing/interview application.
@@ -281,7 +382,41 @@ def withdraw_application(db: Session, user: User, application_id: int) -> None:
         raise ApplicationStateError(
             "Only a pending application can be withdrawn"
         )
+    notification, created = notification_service.create_notification(
+        db,
+        recipient_id=company.owner_id,
+        actor_id=user.id,
+        type=NotificationType.APPLICATION_WITHDRAWN,
+        title="Ứng viên đã rút hồ sơ",
+        body=(
+            f"{candidate_name} đã rút hồ sơ ứng tuyển vị trí "
+            f"“{job.title}”."
+        ),
+        # Never link to the deleted application/conversation.
+        link=f"/company/jobs/{job.id}/applications",
+        application_id=None,
+        job_id=job.id,
+        conversation_id=None,
+        metadata={
+            "withdrawn_application_id": application_id,
+            "job_title": job.title,
+            "company_name": company.name,
+            "candidate_name": candidate_name,
+        },
+        dedupe_key=(
+            f"application_withdrawn:{application_id}:"
+            f"{application.created_at.isoformat()}"
+            f":recipient:{company.owner_id}"
+        ),
+    )
+    pending: list[PendingNotificationEvent] = []
+    event = notification_service.pending_event(
+        notification, created=created
+    )
+    if event is not None:
+        pending.append(event)
     db.commit()
+    return notification_service.materialize_events(db, pending)
 
 
 def list_job_applications(
@@ -324,8 +459,9 @@ def get_company_application(
 
 def update_application_status(
     db: Session, user: User, application_id: int, status: ApplicationStatus
-) -> ApplicationResponse:
+) -> tuple[ApplicationResponse, list[NotificationPublishEvent]]:
     application = _get_company_application(db, user, application_id)
+    pending: list[PendingNotificationEvent] = []
     if status != application.status:
         allowed = ALLOWED_STATUS_TRANSITIONS[application.status]
         if status not in allowed:
@@ -338,6 +474,7 @@ def update_application_status(
                 f"'{application.status.value}' to '{status.value}'; "
                 f"allowed next statuses: {allowed_text}"
             )
+        previous_status = application.status
         # Conditional update on the status we validated: if a
         # concurrent request already moved (or the candidate withdrew)
         # the application, rowcount is 0 instead of silently applying
@@ -346,7 +483,7 @@ def update_application_status(
             update(Application)
             .where(
                 Application.id == application_id,
-                Application.status == application.status,
+                Application.status == previous_status,
             )
             .values(status=status, updated_at=utcnow())
         )
@@ -360,15 +497,56 @@ def update_application_status(
                     "Application status changed concurrently; "
                     "reload and try again"
                 )
-            # Another request already set exactly this status: idempotent.
+            # Another request already set exactly this status (and
+            # already notified): idempotent, no second notification.
         else:
+            # Only the request that actually performed the
+            # transition creates the notification, in the same
+            # transaction. Re-sending the current status above
+            # never reaches here.
+            job = application.job
+            notification, created = (
+                notification_service.create_notification(
+                    db,
+                    recipient_id=application.candidate_id,
+                    actor_id=user.id,
+                    type=NotificationType.APPLICATION_STATUS_CHANGED,
+                    title="Hồ sơ ứng tuyển đã được cập nhật",
+                    body=(
+                        f"Hồ sơ của bạn cho vị trí “{job.title}” tại "
+                        f"{job.company.name} hiện "
+                        f"{STATUS_LABELS[status]}."
+                    ),
+                    link="/candidate/applications",
+                    application_id=application_id,
+                    job_id=job.id,
+                    metadata={
+                        "job_title": job.title,
+                        "company_name": job.company.name,
+                        "previous_status": previous_status.value,
+                        "status": status.value,
+                    },
+                    dedupe_key=(
+                        f"application_status_changed:{application_id}:"
+                        f"{application.created_at.isoformat()}:"
+                        f"{previous_status.value}->{status.value}"
+                        f":recipient:{application.candidate_id}"
+                    ),
+                )
+            )
+            event = notification_service.pending_event(
+                notification, created=created
+            )
+            if event is not None:
+                pending.append(event)
             db.commit()
     refreshed = db.scalar(
         _application_query().where(Application.id == application_id)
     )
     if refreshed is None:
         raise ApplicationNotFoundError(application_id)
-    return _responses(db, [refreshed])[0]
+    events = notification_service.materialize_events(db, pending)
+    return _responses(db, [refreshed])[0], events
 
 
 # ------------------------------------------------------------------ saved jobs

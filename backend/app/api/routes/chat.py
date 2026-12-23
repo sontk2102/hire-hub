@@ -37,7 +37,7 @@ from app.schemas.chat import (
     UnreadCountResponse,
     WsTicketResponse,
 )
-from app.services import chat_service
+from app.services import chat_service, notification_service
 from app.services.chat_realtime import (
     TICKET_TTL_SECONDS,
     chat_manager,
@@ -202,7 +202,7 @@ async def send_message(
     db: Session = Depends(get_db),
 ):
     try:
-        message, created = await run_in_threadpool(
+        message, created, events = await run_in_threadpool(
             chat_service.send_message,
             db,
             current_user,
@@ -222,6 +222,7 @@ async def send_message(
         await chat_manager.broadcast(
             conversation_id, _message_event(message)
         )
+        await notification_service.publish_events(events)
     return message
 
 
@@ -233,7 +234,7 @@ async def mark_read(
     db: Session = Depends(get_db),
 ):
     try:
-        count, read_at, max_id = await run_in_threadpool(
+        count, read_at, max_id, events = await run_in_threadpool(
             chat_service.mark_read,
             db,
             current_user,
@@ -254,6 +255,7 @@ async def mark_read(
             },
             exclude_user_id=current_user.id,
         )
+    await notification_service.publish_events(events)
     return {"marked_read": count}
 
 
@@ -471,7 +473,11 @@ async def conversation_websocket(
                         ):
                             await websocket.close(code=4403)
                             return
-                        message, created = await run_in_threadpool(
+                        (
+                            message,
+                            created,
+                            events,
+                        ) = await run_in_threadpool(
                             chat_service.send_message,
                             db,
                             fresh_user,
@@ -522,6 +528,9 @@ async def conversation_websocket(
                         await chat_manager.broadcast(
                             conversation_id, _message_event(message)
                         )
+                        await notification_service.publish_events(
+                            events
+                        )
                     else:
                         await websocket.send_json(
                             {
@@ -548,7 +557,7 @@ async def conversation_websocket(
                         ):
                             await websocket.close(code=4403)
                             return
-                        count, read_at, max_id = (
+                        count, read_at, max_id, events = (
                             await run_in_threadpool(
                                 chat_service.mark_read,
                                 db,
@@ -587,6 +596,7 @@ async def conversation_websocket(
                             },
                             exclude_user_id=user.id,
                         )
+                    await notification_service.publish_events(events)
             else:
                 await websocket.send_json(
                     {

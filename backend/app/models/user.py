@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from app.models.application import Application, SavedJob
     from app.models.audit import AdminAuditLog
     from app.models.chat import Conversation, Message
+    from app.models.notification import Notification
     from app.models.profile import CandidateProfile, Company
 
 
@@ -75,4 +76,13 @@ class User(Base):
     admin_audit_logs: Mapped[list["AdminAuditLog"]] = relationship(
         foreign_keys="AdminAuditLog.admin_id",
         back_populates="admin",
+    )
+    notifications: Mapped[list["Notification"]] = relationship(
+        foreign_keys="Notification.recipient_id",
+        back_populates="recipient",
+        cascade="all, delete-orphan",
+    )
+    sent_notifications: Mapped[list["Notification"]] = relationship(
+        foreign_keys="Notification.actor_id",
+        back_populates="actor",
     )

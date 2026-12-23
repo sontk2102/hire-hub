@@ -41,7 +41,7 @@ from app.services.application_service import (
     CvValidationError,
     DuplicateApplicationError,
 )
-from app.services import chat_service
+from app.services import chat_service, notification_service
 from app.services.chat_realtime import chat_manager
 from app.services.job_service import JobNotFoundError, JobOwnershipError
 
@@ -114,7 +114,7 @@ def _cv_download_response(cv: CvDownload) -> Response:
     response_model=ApplicationResponse,
     status_code=status.HTTP_201_CREATED,
 )
-def apply_to_job(
+async def apply_to_job(
     job_id: int,
     data: ApplicationCreate,
     current_user: User = Depends(candidate_only),
@@ -122,13 +122,23 @@ def apply_to_job(
 ):
     apply_rate_limit(current_user.id)
     try:
-        return application_service.apply_to_job(db, current_user, job_id, data)
+        result, events = await run_in_threadpool(
+            application_service.apply_to_job,
+            db,
+            current_user,
+            job_id,
+            data,
+        )
     except (
         ApplicationNotFoundError,
         DuplicateApplicationError,
         ApplicationStateError,  # e.g. application deadline has passed
     ) as exc:
         _raise_for_error(exc)
+    # The service committed application + notification together;
+    # realtime is pushed only now, never on rollback/duplicate.
+    await notification_service.publish_events(events)
+    return result
 
 
 @router.get(
@@ -170,7 +180,7 @@ async def withdraw_application(
         db, application_id
     )
     try:
-        await run_in_threadpool(
+        events = await run_in_threadpool(
             application_service.withdraw_application,
             db,
             current_user,
@@ -182,6 +192,7 @@ async def withdraw_application(
         ApplicationStateError,
     ) as exc:
         _raise_for_error(exc)
+    await notification_service.publish_events(events)
     if conversation_id is not None:
         await chat_manager.broadcast(
             conversation_id,
@@ -255,7 +266,7 @@ async def update_application_status(
     db: Session = Depends(get_db),
 ):
     try:
-        result = await run_in_threadpool(
+        result, events = await run_in_threadpool(
             application_service.update_application_status,
             db,
             current_user,
@@ -268,6 +279,7 @@ async def update_application_status(
         ApplicationStateError,  # invalid status transition -> 409
     ) as exc:
         _raise_for_error(exc)
+    await notification_service.publish_events(events)
     conversation_id = chat_service.conversation_id_for_application(
         db, application_id
     )

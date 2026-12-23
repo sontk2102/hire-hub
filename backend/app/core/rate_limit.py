@@ -177,3 +177,9 @@ def message_rate_limit(user_id: int) -> None:
             detail="Too many messages. Please slow down.",
             headers={"Retry-After": str(retry_after)},
         )
+
+
+def notification_ws_ticket_rate_limit(user_id: int) -> None:
+    """Separate bucket from chat tickets so reconnecting both
+    sockets at once cannot throttle either one."""
+    _enforce_user("notification-ws-ticket", user_id, 60, 60)

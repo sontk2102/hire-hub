@@ -6,7 +6,7 @@ Nền tảng tuyển dụng Fullstack — project portfolio với **ReactJS + Py
 - Backend: FastAPI, SQLAlchemy, Alembic, Pydantic, JWT, hash mật khẩu Argon2
 - Database: PostgreSQL
 - Hạ tầng: Docker Compose (local), Render (demo, một service duy nhất phục vụ cả frontend lẫn API), GitHub Actions CI (`.github/workflows/ci.yml`)
-- Demo live: https://hirehub-98sl.onrender.com — bản live hiện tại là Tuần 4 + hardening (commit `352aced`, CI xanh ở commit `2901558`). Responsive, chat WebSocket và màn quản trị admin trong repo này đang ở local, chưa push/deploy tại thời điểm cập nhật README này.
+- Demo live: https://hirehub-98sl.onrender.com — bản live hiện tại gồm responsive, chat WebSocket và màn quản trị admin (commit `0ab8ce4`, CI xanh). Notifications trong repo này đang ở local, chưa push/deploy tại thời điểm cập nhật README này.
 
 ## Tính năng đã có
 
@@ -23,11 +23,12 @@ Nền tảng tuyển dụng Fullstack — project portfolio với **ReactJS + Py
 - **Saved jobs:** lưu/bỏ lưu việc (idempotent), trang việc đã lưu, nút lưu hiển thị đúng trạng thái ở danh sách + chi tiết
 - **Upload CV:** chỉ nhận PDF tối đa 2 MB (kiểm tra content-type, magic bytes `%PDF-` và cấu trúc PDF thật bằng `pypdf`: parse được, có ít nhất 1 trang, không mã hóa, không JavaScript/file đính kèm), thay/xóa/tải xuống; khi nộp hồ sơ, CV được **snapshot** (bytes + filename/content-type/size/sha256) vào chính hồ sơ đó — thay/xóa CV hiện hành hay tải CV lên sau khi nộp đều không làm thay đổi CV công ty tải được cho hồ sơ đã nộp
 - **Dashboard:** công ty xem tổng tin/hồ sơ theo trạng thái + hồ sơ gần đây; ứng viên xem tổng quan hồ sơ, việc đã lưu và tình trạng CV
-- **Chat realtime (local, chưa deploy):** mỗi hồ sơ ứng tuyển có một cuộc trò chuyện riêng giữa ứng viên và công ty, nhắn tin qua WebSocket (typing, online presence, đã đọc, reconnect + đồng bộ lịch sử), badge chưa đọc, giao diện responsive 2 cột desktop / toàn màn hình mobile
-- **Admin (local, chưa deploy):** dashboard hệ thống, quản lý/khóa người dùng, đóng/mở tin tuyển dụng, giám sát hồ sơ & chat (metadata), xem nội dung chat kiểm duyệt có lý do + audit log
+- **Chat realtime:** mỗi hồ sơ ứng tuyển có một cuộc trò chuyện riêng giữa ứng viên và công ty, nhắn tin qua WebSocket (typing, online presence, đã đọc, reconnect + đồng bộ lịch sử), badge chưa đọc, giao diện responsive 2 cột desktop / toàn màn hình mobile
+- **Admin:** dashboard hệ thống, quản lý/khóa người dùng, đóng/mở tin tuyển dụng, giám sát hồ sơ & chat (metadata), xem nội dung chat kiểm duyệt có lý do + audit log
+- **Notifications (local, chưa deploy):** chuông thông báo + trang `/notifications` responsive, hộp thư bền trong DB + WebSocket đẩy realtime cho hồ sơ mới/đổi trạng thái/rút hồ sơ, tin nhắn chat (gộp một thông báo chưa đọc theo conversation), admin đóng/mở tin và khóa/mở tài khoản; dedupe chống thông báo trùng khi retry, chỉ người nhận xem được (người khác kể cả admin qua API thường đều 404)
 - **Responsive:** hamburger menu mobile, breakpoint 420/640/768/1024px, chống tràn ngang, form/dashboard/chat/admin xếp lại cho điện thoại
-- Migration `0001`–`0007` (users, profiles, jobs/skills, applications/saved_jobs/candidate_cvs, snapshot CV, conversations/messages, role admin + audit log); 59 test backend bằng pytest (auth, phân quyền, jobs/filter, applications/state machine/deadline, saved jobs, CV/snapshot, dashboard, seed, rate limiting, hardening, chat WebSocket, admin)
-- Seed demo khi `SEED_DEMO_DATA=true` (bật sẵn trên Render): tài khoản demo candidate/company, 13 kỹ năng, 5 tin tuyển dụng mẫu và một hồ sơ + cuộc trò chuyện mẫu; chạy lại không tạo trùng. Tài khoản admin demo chỉ seed khi **không** phải production
+- Migration `0001`–`0008` (users, profiles, jobs/skills, applications/saved_jobs/candidate_cvs, snapshot CV, conversations/messages, role admin + audit log, notifications); 68 test backend bằng pytest (auth, phân quyền, jobs/filter, applications/state machine/deadline, saved jobs, CV/snapshot, dashboard, seed, rate limiting, hardening, chat WebSocket, admin, notifications)
+- Seed demo khi `SEED_DEMO_DATA=true` (bật sẵn trên Render): tài khoản demo candidate/company, 13 kỹ năng, 5 tin tuyển dụng mẫu và một hồ sơ + cuộc trò chuyện mẫu và thông báo demo cho candidate/company; chạy lại không tạo trùng, đọc/xóa rồi seed lại cũng không hồi sinh thông báo demo. Tài khoản admin demo chỉ seed khi **không** phải production
 
 ## Kiến trúc
 
@@ -42,7 +43,7 @@ flowchart LR
         STATIC["File tĩnh của frontend<br/>(backend/static, phục vụ bởi FastAPI)"]
     end
 
-    DB[("PostgreSQL<br/>users · profiles · jobs/skills<br/>applications (+ snapshot CV)<br/>conversations/messages · admin_audit_logs<br/>saved_jobs · candidate_cvs (BYTEA)")]
+    DB[("PostgreSQL<br/>users · profiles · jobs/skills<br/>applications (+ snapshot CV)<br/>conversations/messages · admin_audit_logs · notifications<br/>saved_jobs · candidate_cvs (BYTEA)")]
 
     SPA -->|"GET / (HTML/JS/CSS)"| STATIC
     SPA -->|"REST /api/* (Bearer JWT)"| API
@@ -260,6 +261,45 @@ Frontend: `/admin`, `/admin/users`, `/admin/jobs`, `/admin/moderation`,
 cảm). Admin không sửa được nội dung tin nhắn của người dùng và không
 tham gia chat qua API người tham gia.
 
+## Notifications (local, chưa deploy)
+
+Mỗi sự kiện tạo đúng một dòng bền trong bảng `notifications` cho
+người nhận, **trong cùng transaction** với hành động gốc (nộp hồ
+sơ, đổi trạng thái, gửi tin nhắn, rút hồ sơ, admin đóng/mở tin
+hoặc khóa/mở user): rollback thì không có thông báo, và realtime
+chỉ được đẩy sau khi commit thành công. Không tự thông báo cho
+chính người thực hiện hành động.
+
+| Endpoint | Quyền | Mô tả |
+| --- | --- | --- |
+| `GET /api/notifications?before_id=&limit=` | Đã đăng nhập | Hộp thư của chính mình, mới nhất trước, trả `{items, next_before_id, unread_count}` |
+| `GET /api/notifications/unread-count` | Đã đăng nhập | `{unread_count}` cho badge |
+| `POST /api/notifications/{id}/read` | Người nhận | Đánh dấu đã đọc (idempotent), trả notification |
+| `POST /api/notifications/read-all` | Người nhận | Đọc tất cả, trả `{updated, unread_count: 0}` |
+| `DELETE /api/notifications/{id}` | Người nhận | Ẩn/xóa khỏi hộp thư của mình (204) |
+| `POST /api/notifications/ws-ticket` | Đã đăng nhập | Ticket WebSocket một lần, TTL 60 giây, trả `{ticket, expires_in}` |
+| `WS /api/ws/notifications` | Đã đăng nhập | Gửi `{type:"auth",ticket}` đầu tiên; server đẩy `ready`, `notification_created`, `notification_updated`, `unread_count`, `pong` cho `ping` |
+
+Quy tắc chống trùng/gộp: nộp hồ sơ trùng (409), gửi lại trạng
+thái hiện tại, retry tin nhắn cùng `client_message_id` và hành
+động admin no-op đều không tạo thêm thông báo. Tin nhắn chat gộp
+thành **một** thông báo chưa đọc theo conversation + người nhận
+(cập nhật preview/`message_count`/`updated_at`); đã đọc/xóa hoặc
+đánh dấu chat đã đọc thì tin tiếp theo tạo thông báo mới. Người
+nhận đang mở đúng conversation đó thì không tạo thông báo chat.
+Rút hồ sơ thông báo cho công ty bằng snapshot tên job/ứng viên và
+link danh sách ứng viên của job (không link tới hồ sơ/conversation
+đã xóa; các thông báo cũ liên quan cũng được trỏ lại link an
+toàn). Admin khóa user vẫn lưu thông báo để khi mở khóa user thấy,
+nhưng lý do kiểm duyệt chỉ nằm ở audit log, không vào
+title/body/metadata. `metadata` là JSON phẳng đã lọc (chỉ snapshot
+an toàn), `link` luôn là đường dẫn nội bộ. Ticket chỉ lưu dạng
+hash, gắn với một user; mỗi event WebSocket kiểm tra lại tài
+khoản còn active và đúng role, khóa tài khoản sẽ cắt socket
+notification ngay. Connection manager/ticket vẫn ở bộ nhớ một
+instance như chat (restart thì client reconnect + refetch REST,
+không mất thông báo đã lưu).
+
 ## Chạy test
 
 ```bash
@@ -267,7 +307,7 @@ cd backend
 pytest
 ```
 
-Test dùng SQLite in-memory nên không cần PostgreSQL đang chạy (59 test).
+Test dùng SQLite in-memory nên không cần PostgreSQL đang chạy (68 test).
 Frontend kiểm chứng bằng `cd frontend && npm ci && npm run build`.
 Cả hai bước này, cộng một job build Docker image, cũng là nội dung của GitHub Actions CI
 (`.github/workflows/ci.yml`, trigger push/PR vào `main`, Python 3.12 +
@@ -306,7 +346,8 @@ hirehub/
 2. ~~Tuần 2: jobs/skills, CRUD tin, tìm kiếm/lọc/phân trang, UI danh sách + chi tiết + quản lý tin.~~ (đã xong, đã deploy)
 3. ~~Tuần 3: `applications`, `saved_jobs`; upload CV (PDF, giới hạn dung lượng); dashboard công ty + ứng viên.~~ (đã xong gồm snapshot CV theo hồ sơ, chặn nộp sau hạn, state machine trạng thái và validate PDF bằng pypdf; **đã push GitHub commit `7c296c8` và deploy live trên Render**: https://hirehub-98sl.onrender.com)
 4. ~~Tuần 4 (polish + hardening): GitHub Actions CI, sơ đồ kiến trúc Mermaid, rate limiting, chặn body quá lớn (413), chống dò ID bằng 404, sửa race condition, GET dashboard không ghi DB, frontend xử lý 429/token hết hạn, trang 404. Đã push (commit `352aced` + CI `2901558`, CI xanh cả 3 job) và deploy live trên Render.~~
-5. Responsive + chat WebSocket + admin (đang ở local, chưa push/deploy): giao diện mobile/tablet/desktop, chat gắn với hồ sơ ứng tuyển, màn quản trị `/admin` kèm audit log. Còn lại: ảnh chụp màn hình cho README và push/deploy bản này khi sẵn sàng.
+5. ~~Responsive + chat WebSocket + admin: giao diện mobile/tablet/desktop, chat gắn với hồ sơ ứng tuyển, màn quản trị `/admin` kèm audit log. Đã push commit `0ab8ce4`, CI xanh và deploy live.~~
+6. Notifications (đang ở local, chưa push/deploy): chuông/badge, dropdown + trang thông báo, API/WS realtime, dedupe/gộp chat. Còn lại: ảnh chụp màn hình cho README và push/deploy bản này khi sẵn sàng.
 
 > Lưu ý bảo mật: đổi `SECRET_KEY` và mật khẩu PostgreSQL trong `.env` trước khi deploy. Access token hiện lưu ở `localStorage` cho đơn giản; khi làm refresh token, hãy chuyển sang httpOnly cookie.
 >
@@ -325,8 +366,8 @@ nhất** cùng một PostgreSQL miễn phí của Render.
 
 Bản demo hiện tại: https://hirehub-98sl.onrender.com (Swagger tại
 https://hirehub-98sl.onrender.com/docs). Đây là bản Tuần 4 + hardening
-(commit `352aced`, CI xanh ở `2901558`); responsive, chat WebSocket và
-admin ở local chưa được push/deploy tại thời điểm cập nhật README này.
+(commit `352aced`, CI xanh ở `2901558`); responsive, chat WebSocket, admin và
+notifications ở local chưa được push/deploy tại thời điểm cập nhật README này.
 
 Tài khoản demo (tự tạo khi deploy, mật khẩu chung `Demo1234!`):
 
@@ -344,20 +385,20 @@ chưa phải production.
 
 ## Gợi ý bullet cho CV
 
-Số liệu dưới đây lấy từ code/test đã chạy thật ở local (59 test backend
-pass, 56 REST operation theo OpenAPI + 1 WebSocket endpoint, 7 migration
-Alembic `0001`–`0007`):
+Số liệu dưới đây lấy từ code/test đã chạy thật ở local (68 test backend
+pass, 63 REST operation theo OpenAPI + 2 WebSocket endpoint, 8 migration
+Alembic `0001`–`0008`):
 
 - "Xây dựng HireHub — nền tảng tuyển dụng fullstack (React, FastAPI, PostgreSQL) với 2 vai trò candidate/company, phân quyền JWT + Argon2, rate limiting cho auth/nộp hồ sơ/upload CV, tìm kiếm/lọc/phân trang việc làm, nộp hồ sơ theo state machine trạng thái, lưu việc và dashboard cho cả hai phía."
 - "Thiết kế upload CV PDF (validate cấu trúc thật bằng pypdf, giới hạn 2 MB) lưu trong PostgreSQL do filesystem Render ephemeral, snapshot CV theo từng hồ sơ ứng tuyển để công ty luôn tải đúng bản đã nộp; chống nộp trùng bằng unique constraint ở tầng DB."
-- "Thiết kế chat realtime bằng WebSocket gắn với từng hồ sơ ứng tuyển (ticket xác thực một lần không lộ token trong URL, typing/presence/read receipt, reconnect đồng bộ lịch sử, chống trùng bằng client_message_id) và màn quản trị admin với audit log, khóa tài khoản và kiểm duyệt chat có lý do."
-- "Viết 59 test backend bằng pytest, đóng gói Docker Compose, deploy demo công khai trên Render kèm seed data/tài khoản demo; GitHub Actions CI chạy pytest + build frontend + Docker build và đã xanh trên GitHub."
+- "Thiết kế chat realtime bằng WebSocket gắn với từng hồ sơ ứng tuyển (ticket xác thực một lần không lộ token trong URL, typing/presence/read receipt, reconnect đồng bộ lịch sử, chống trùng bằng client_message_id), màn quản trị admin với audit log/kiểm duyệt có lý do, và notifications bền trong DB đẩy realtime sau commit với dedupe/gộp thông báo chat theo conversation."
+- "Viết 68 test backend bằng pytest, đóng gói Docker Compose, deploy demo công khai trên Render kèm seed data/tài khoản demo; GitHub Actions CI chạy pytest + build frontend + Docker build và đã xanh trên GitHub."
 
 ## Hướng phát triển
 
 - Chuyển CV sang object storage (S3/Cloudinary) + signed URL (snapshot CV theo từng lần nộp hồ sơ đã làm ở Tuần 3)
 - Refresh token trong httpOnly cookie (hiện chỉ có access token ngắn hạn ở `localStorage`)
-- Ảnh chụp màn hình trong README; push/deploy bản responsive + chat + admin
+- Ảnh chụp màn hình trong README; push/deploy bản notifications
 - Chat scale ngang: connection manager và ticket đang ở bộ nhớ một instance; nhiều instance cần Redis pub/sub + shared ticket store
 - Rate limiting dùng Redis/reverse proxy khi chạy nhiều instance; cấu hình trusted proxy để lấy IP thật sau Render
-- PostgreSQL full-text search, email thông báo khi trạng thái hồ sơ thay đổi, gợi ý job theo kỹ năng
+- PostgreSQL full-text search, email/push thông báo ngoài ứng dụng, gợi ý job theo kỹ năng

@@ -15,7 +15,7 @@ Safety rules:
 import json
 import logging
 
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, defer, joinedload
 
@@ -35,7 +35,13 @@ from app.schemas.admin import (
     AdminJobResponse,
     AdminUserResponse,
 )
+from app.models.notification import NotificationType
 from app.schemas.chat import MessageResponse
+from app.services import notification_service
+from app.services.notification_service import (
+    NotificationPublishEvent,
+    PendingNotificationEvent,
+)
 
 
 logger = logging.getLogger(__name__)
@@ -113,18 +119,18 @@ def _audit(
     *,
     reason: str | None = None,
     details: dict | None = None,
-) -> None:
-    db.add(
-        AdminAuditLog(
-            admin_id=admin.id,
-            admin_email=admin.email,
-            action=action,
-            target_type=target_type,
-            target_id=target_id,
-            reason=reason,
-            details=json.dumps(details) if details else None,
-        )
+) -> AdminAuditLog:
+    log = AdminAuditLog(
+        admin_id=admin.id,
+        admin_email=admin.email,
+        action=action,
+        target_type=target_type,
+        target_id=target_id,
+        reason=reason,
+        details=json.dumps(details) if details else None,
     )
+    db.add(log)
+    return log
 
 
 def _counts_by(db: Session, column, enum_cls) -> dict[str, int]:
@@ -458,7 +464,7 @@ def set_user_active(
     user_id: int,
     is_active: bool,
     reason: str | None = None,
-) -> AdminUserResponse:
+) -> tuple[AdminUserResponse, list[NotificationPublishEvent]]:
     user = db.get(User, user_id)
     if user is None:
         raise AdminNotFoundError(user_id)
@@ -468,20 +474,89 @@ def set_user_active(
         raise AdminStateError(
             "Admin accounts cannot be locked from the admin area"
         )
+    pending: list[PendingNotificationEvent] = []
     if user.is_active != is_active:
-        user.is_active = is_active
-        user.updated_at = utcnow()
-        _audit(
-            db,
-            admin,
-            "user.unlock" if is_active else "user.lock",
-            "user",
-            user.id,
-            reason=reason,
-            details={"email": user.email, "role": user.role.value},
+        previous_active = user.is_active
+        # Conditional update: only the request that actually flips
+        # the flag writes audit + notification. A concurrent or
+        # repeated no-op creates neither.
+        result = db.execute(
+            update(User)
+            .where(User.id == user_id, User.is_active == previous_active)
+            .values(is_active=is_active, updated_at=utcnow())
         )
-        db.commit()
-    return get_user(db, user_id)
+        if result.rowcount == 0:
+            db.rollback()
+            current = db.get(User, user_id)
+            if current is None:
+                raise AdminNotFoundError(user_id)
+            if current.is_active != is_active:
+                raise AdminStateError(
+                    "User status changed concurrently; "
+                    "reload and try again"
+                )
+        else:
+            log = _audit(
+                db,
+                admin,
+                "user.unlock" if is_active else "user.lock",
+                "user",
+                user.id,
+                reason=reason,
+                details={"email": user.email, "role": user.role.value},
+            )
+            db.flush()  # audit id keys this occurrence's dedupe
+            # The notification is stored even when locking: the
+            # user cannot log in while locked, but sees it after
+            # being unlocked. The admin's reason stays in the
+            # audit log and is never copied into the notification.
+            notification, created = (
+                notification_service.create_notification(
+                    db,
+                    recipient_id=user.id,
+                    actor_id=admin.id,
+                    type=(
+                        NotificationType.ADMIN_USER_UNLOCKED
+                        if is_active
+                        else NotificationType.ADMIN_USER_LOCKED
+                    ),
+                    title=(
+                        "Tài khoản đã được mở khóa"
+                        if is_active
+                        else "Tài khoản đã bị khóa"
+                    ),
+                    body=(
+                        "Tài khoản của bạn đã được mở khóa. "
+                        "Bạn có thể đăng nhập lại bình thường."
+                        if is_active
+                        else "Tài khoản của bạn đã bị khóa bởi quản "
+                        "trị viên. Vui lòng liên hệ bộ phận hỗ trợ "
+                        "nếu bạn cần thêm thông tin."
+                    ),
+                    link=(
+                        "/admin"
+                        if user.role == UserRole.ADMIN
+                        else "/profile"
+                    ),
+                    metadata={
+                        "previous_is_active": previous_active,
+                        "is_active": is_active,
+                        "role": user.role.value,
+                    },
+                    dedupe_key=(
+                        f"admin_user_status:{log.id}"
+                        f":recipient:{user.id}"
+                    ),
+                )
+            )
+            event = notification_service.pending_event(
+                notification, created=created
+            )
+            if event is not None:
+                pending.append(event)
+            db.commit()
+    events = notification_service.materialize_events(db, pending)
+    return get_user(db, user_id), events
 
 
 # ----------------------------------------------------------------------- jobs
@@ -554,12 +629,16 @@ def set_job_status(
     job_id: int,
     status: JobStatus,
     reason: str | None = None,
-) -> AdminJobResponse:
+) -> tuple[AdminJobResponse, list[NotificationPublishEvent]]:
     if status == JobStatus.DRAFT:
         raise AdminStateError(
             "Admins can close or reopen a job, not move it to draft"
         )
-    job = db.get(Job, job_id)
+    job = db.scalar(
+        select(Job)
+        .options(joinedload(Job.company).joinedload(Company.owner))
+        .where(Job.id == job_id)
+    )
     if job is None:
         raise AdminNotFoundError(job_id)
     allowed = {
@@ -582,25 +661,92 @@ def set_job_status(
             "This job's application deadline has passed; extend it "
             "before reopening"
         )
+    pending: list[PendingNotificationEvent] = []
     if job.status != status:
         previous = job.status
-        job.status = status
-        job.updated_at = utcnow()
-        _audit(
-            db,
-            admin,
-            "job.reopen" if status == JobStatus.PUBLISHED else "job.close",
-            "job",
-            job.id,
-            reason=reason,
-            details={
-                "title": job.title,
-                "from": previous.value,
-                "to": status.value,
-            },
+        # Conditional update, as in set_user_active: a no-op or a
+        # concurrent duplicate writes no audit row and no
+        # notification; each real close/reopen cycle notifies
+        # again (dedupe is keyed by the audit row, not the status).
+        result = db.execute(
+            update(Job)
+            .where(Job.id == job_id, Job.status == previous)
+            .values(status=status, updated_at=utcnow())
         )
-        db.commit()
-    return get_job(db, job_id)
+        if result.rowcount == 0:
+            db.rollback()
+            current = db.get(Job, job_id)
+            if current is None:
+                raise AdminNotFoundError(job_id)
+            if current.status != status:
+                raise AdminStateError(
+                    "Job status changed concurrently; "
+                    "reload and try again"
+                )
+        else:
+            log = _audit(
+                db,
+                admin,
+                "job.reopen"
+                if status == JobStatus.PUBLISHED
+                else "job.close",
+                "job",
+                job.id,
+                reason=reason,
+                details={
+                    "title": job.title,
+                    "from": previous.value,
+                    "to": status.value,
+                },
+            )
+            db.flush()
+            owner_id = job.company.owner_id
+            reopened = status == JobStatus.PUBLISHED
+            notification, created = (
+                notification_service.create_notification(
+                    db,
+                    recipient_id=owner_id,
+                    actor_id=admin.id,
+                    type=(
+                        NotificationType.ADMIN_JOB_REOPENED
+                        if reopened
+                        else NotificationType.ADMIN_JOB_CLOSED
+                    ),
+                    title=(
+                        "Tin tuyển dụng đã được mở lại"
+                        if reopened
+                        else "Tin tuyển dụng đã bị đóng"
+                    ),
+                    body=(
+                        f"Tin “{job.title}” đã được quản trị viên "
+                        + (
+                            "mở lại và hiển thị công khai."
+                            if reopened
+                            else "đóng và không còn hiển thị công khai."
+                        )
+                    ),
+                    link=f"/company/jobs/{job.id}/edit",
+                    job_id=job.id,
+                    metadata={
+                        "job_title": job.title,
+                        "company_name": job.company.name,
+                        "previous_status": previous.value,
+                        "status": status.value,
+                    },
+                    dedupe_key=(
+                        f"admin_job_status:{log.id}"
+                        f":recipient:{owner_id}"
+                    ),
+                )
+            )
+            event = notification_service.pending_event(
+                notification, created=created
+            )
+            if event is not None:
+                pending.append(event)
+            db.commit()
+    events = notification_service.materialize_events(db, pending)
+    return get_job(db, job_id), events
 
 
 # --------------------------------------------------------------- applications
