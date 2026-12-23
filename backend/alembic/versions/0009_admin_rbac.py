@@ -34,6 +34,17 @@ PERMISSIONS = [('dashboard.view', 'Xem tổng quan', 'dashboard', 'Xem dashboard
 SYSTEM_ROLES = {'viewer': {'name': 'Chỉ xem', 'description': 'Xem tổng quan, người dùng, tin tuyển dụng và metadata kiểm duyệt.', 'permissions': ['dashboard.view', 'users.view', 'jobs.view', 'moderation.view']}, 'moderator': {'name': 'Kiểm duyệt viên', 'description': 'Kiểm duyệt tin tuyển dụng và hội thoại, gồm xem nội dung chat có ghi nhật ký.', 'permissions': ['dashboard.view', 'users.view', 'jobs.view', 'jobs.close', 'jobs.reopen', 'moderation.view', 'moderation.view_chat']}, 'user_manager': {'name': 'Quản lý người dùng', 'description': 'Xem, khóa và mở khóa tài khoản người dùng.', 'permissions': ['dashboard.view', 'users.view', 'users.lock', 'users.unlock']}, 'auditor': {'name': 'Kiểm toán', 'description': 'Xem tổng quan, nhật ký quản trị và metadata kiểm duyệt.', 'permissions': ['dashboard.view', 'users.view', 'jobs.view', 'moderation.view', 'audit.view']}}
 
 
+def _admin_role_condition(users):
+    # ``users.role`` is a native PostgreSQL enum (``user_role``)
+    # whose labels are the enum member names (ADMIN, ...). The
+    # lightweight table below declares the column as String, so a
+    # plain comparison binds the parameter as VARCHAR and
+    # PostgreSQL rejects ``user_role = character varying``.
+    # Casting the enum to TEXT works on PostgreSQL and is a no-op
+    # style cast on SQLite, where the value is stored as text.
+    return sa.cast(users.c.role, sa.Text) == "ADMIN"
+
+
 def upgrade() -> None:
     # batch mode so SQLite can add the check constraint too
     # (it recreates the table); PostgreSQL uses plain ALTER.
@@ -199,14 +210,14 @@ def upgrade() -> None:
     )
     candidate = bind.execute(
         sa.select(users.c.id)
-        .where(users.c.role == "ADMIN", users.c.is_active.is_(True))
+        .where(_admin_role_condition(users), users.c.is_active.is_(True))
         .order_by(users.c.created_at, users.c.id)
         .limit(1)
     ).scalar_one_or_none()
     if candidate is None:
         candidate = bind.execute(
             sa.select(users.c.id)
-            .where(users.c.role == "ADMIN")
+            .where(_admin_role_condition(users))
             .order_by(users.c.created_at, users.c.id)
             .limit(1)
         ).scalar_one_or_none()
