@@ -13,6 +13,7 @@ import ApplicationStatusBadge, {
   allowedStatusOptions,
 } from "../components/ApplicationStatus";
 import { formatDate } from "../components/JobCard";
+import MessageButton from "../components/MessageButton";
 
 const PAGE_SIZE = 10;
 
@@ -67,7 +68,7 @@ export default function CompanyApplicantsPage() {
         ← Tin tuyển dụng của tôi
       </Link>
       <h1 className="mt-3 text-3xl font-bold">Ứng viên</h1>
-      <p className="mt-2 text-slate-600">
+      <p className="mt-2 break-words text-slate-600">
         {jobQuery.data
           ? `Hồ sơ ứng tuyển vị trí “${jobQuery.data.title}”.`
           : "Hồ sơ ứng tuyển cho tin này."}
@@ -84,10 +85,10 @@ export default function CompanyApplicantsPage() {
         </p>
       )}
 
-      <label className="mt-6 block max-w-xs text-sm font-medium">
+      <label className="mt-6 block w-full max-w-xs text-sm font-medium">
         Trạng thái hồ sơ
         <select
-          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+          className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5"
           value={status}
           onChange={(event) => {
             setStatus(event.target.value);
@@ -116,7 +117,7 @@ export default function CompanyApplicantsPage() {
         )}
 
         {applicationsQuery.isError && (
-          <div className="rounded-3xl bg-white p-8 text-center shadow-sm">
+          <div className="rounded-3xl bg-white p-5 text-center shadow-sm sm:p-8">
             <p className="text-red-600">
               {applicationsQuery.error?.response?.status === 404
                 ? "Không tìm thấy tin tuyển dụng này, hoặc tin không thuộc về công ty của bạn."
@@ -124,7 +125,7 @@ export default function CompanyApplicantsPage() {
             </p>
             <button
               onClick={() => applicationsQuery.refetch()}
-              className="mt-4 rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white"
+              className="mt-4 rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white"
             >
               Thử lại
             </button>
@@ -132,7 +133,7 @@ export default function CompanyApplicantsPage() {
         )}
 
         {applicationsQuery.isSuccess && applicationsQuery.data.total === 0 && (
-          <div className="rounded-3xl bg-white p-8 text-center shadow-sm">
+          <div className="rounded-3xl bg-white p-5 text-center shadow-sm sm:p-8">
             <p className="font-medium">
               {status
                 ? "Không có hồ sơ nào ở trạng thái này."
@@ -147,24 +148,24 @@ export default function CompanyApplicantsPage() {
               {applicationsQuery.data.items.map((application) => (
                 <article
                   key={application.id}
-                  className="rounded-2xl bg-white p-5 shadow-sm"
+                  className="min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
+                    <div className="min-w-0 flex-1">
                       <Link
                         to={`/company/applications/${application.id}`}
-                        className="font-semibold hover:text-indigo-600"
+                        className="break-words font-semibold hover:text-indigo-600"
                       >
                         {application.candidate.full_name}
                       </Link>
-                      <p className="mt-1 text-sm text-slate-600">
+                      <p className="mt-1 break-words text-sm text-slate-600">
                         {application.candidate.email}
                         {application.candidate.headline &&
                           ` · ${application.candidate.headline}`}
                         {application.candidate.location &&
                           ` · ${application.candidate.location}`}
                       </p>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="mt-1 break-words text-xs text-slate-500">
                         Nộp ngày {formatDate(application.created_at)} ·{" "}
                         {application.has_cv
                           ? `Có CV đính kèm khi nộp${application.cv_filename ? ` (${application.cv_filename})` : ""}`
@@ -175,16 +176,16 @@ export default function CompanyApplicantsPage() {
                   </div>
 
                   {application.cover_letter && (
-                    <p className="mt-3 line-clamp-3 whitespace-pre-line rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
+                    <p className="mt-3 line-clamp-3 whitespace-pre-line break-words rounded-xl bg-slate-50 p-3 text-sm text-slate-700">
                       {application.cover_letter}
                     </p>
                   )}
 
-                  <div className="mt-4 flex flex-wrap items-end gap-2 text-sm">
-                    <label className="font-medium">
+                  <div className="mt-4 flex flex-col items-stretch gap-2 text-sm sm:flex-row sm:flex-wrap sm:items-end">
+                    <label className="min-w-0 flex-1 font-medium sm:max-w-xs">
                       Cập nhật trạng thái
                       <select
-                        className="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2"
+                        className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5"
                         value={application.status}
                         disabled={
                           statusMutation.isPending ||
@@ -208,10 +209,11 @@ export default function CompanyApplicantsPage() {
                     </label>
                     <Link
                       to={`/company/applications/${application.id}`}
-                      className="rounded-lg border border-slate-300 px-3 py-2 font-medium"
+                      className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-3 py-2.5 text-center font-medium"
                     >
                       Xem chi tiết
                     </Link>
+                    <MessageButton applicationId={application.id} />
                     {application.has_cv && (
                       <button
                         type="button"
@@ -222,7 +224,7 @@ export default function CompanyApplicantsPage() {
                             ),
                           )
                         }
-                        className="rounded-lg bg-indigo-50 px-3 py-2 font-medium text-indigo-700"
+                        className="inline-flex min-h-11 items-center justify-center rounded-lg bg-indigo-50 px-3 py-2.5 text-center font-medium text-indigo-700"
                       >
                         Tải CV
                       </button>
@@ -232,21 +234,21 @@ export default function CompanyApplicantsPage() {
               ))}
             </div>
 
-            <div className="mt-6 flex items-center justify-center gap-3">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
               <button
                 disabled={page <= 1}
                 onClick={() => setPage(page - 1)}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium disabled:opacity-50"
+                className="min-h-11 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium disabled:opacity-50 min-[420px]:flex-none sm:px-4 sm:text-base"
               >
                 ← Trang trước
               </button>
-              <span className="text-sm text-slate-600">
+              <span className="order-first w-full text-center text-sm text-slate-600 min-[420px]:order-none min-[420px]:w-auto">
                 {page} / {totalPages}
               </span>
               <button
                 disabled={page >= totalPages}
                 onClick={() => setPage(page + 1)}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium disabled:opacity-50"
+                className="min-h-11 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium disabled:opacity-50 min-[420px]:flex-none sm:px-4 sm:text-base"
               >
                 Trang sau →
               </button>

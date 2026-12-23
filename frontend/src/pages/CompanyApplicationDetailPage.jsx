@@ -12,6 +12,7 @@ import ApplicationStatusBadge, {
   allowedStatusOptions,
 } from "../components/ApplicationStatus";
 import { formatDate } from "../components/JobCard";
+import MessageButton from "../components/MessageButton";
 
 export default function CompanyApplicationDetailPage() {
   const { id } = useParams();
@@ -48,7 +49,7 @@ export default function CompanyApplicationDetailPage() {
   if (applicationQuery.isError) {
     const status = applicationQuery.error?.response?.status;
     return (
-      <section className="rounded-3xl bg-white p-8 text-center shadow-sm">
+      <section className="rounded-3xl bg-white p-5 text-center shadow-sm sm:p-8">
         <h1 className="text-2xl font-bold">
           {status === 404
             ? "Không tìm thấy hồ sơ"
@@ -56,7 +57,7 @@ export default function CompanyApplicationDetailPage() {
         </h1>
         <Link
           to="/company/dashboard"
-          className="mt-5 inline-block rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white"
+          className="mt-5 inline-block rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white"
         >
           ← Về dashboard
         </Link>
@@ -67,7 +68,7 @@ export default function CompanyApplicationDetailPage() {
   const application = applicationQuery.data;
 
   return (
-    <article className="rounded-3xl bg-white p-8 shadow-sm">
+    <article className="rounded-3xl bg-white p-5 shadow-sm sm:p-8">
       <Link
         to={`/company/jobs/${application.job.id}/applications`}
         className="text-sm font-medium text-indigo-600"
@@ -75,12 +76,12 @@ export default function CompanyApplicationDetailPage() {
         ← Danh sách ứng viên
       </Link>
 
-      <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
-        <div>
-          <h1 className="text-3xl font-bold">
+      <div className="mt-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:flex-wrap">
+        <div className="min-w-0">
+          <h1 className="break-words text-2xl font-bold sm:text-3xl">
             {application.candidate.full_name}
           </h1>
-          <p className="mt-2 text-slate-600">
+          <p className="mt-2 break-words text-slate-600">
             Ứng tuyển vị trí “{application.job.title}” ·{" "}
             {application.job.company.name}
           </p>
@@ -99,10 +100,10 @@ export default function CompanyApplicationDetailPage() {
         </p>
       )}
 
-      <dl className="mt-6 grid gap-4 rounded-2xl bg-slate-50 p-5 text-sm sm:grid-cols-2">
+      <dl className="mt-6 grid gap-4 rounded-2xl bg-slate-50 p-4 text-sm min-[420px]:grid-cols-2 sm:p-5">
         <div>
           <dt className="text-slate-500">Email</dt>
-          <dd className="mt-1 font-medium">{application.candidate.email}</dd>
+          <dd className="mt-1 break-all font-medium">{application.candidate.email}</dd>
         </div>
         <div>
           <dt className="text-slate-500">Ngày nộp</dt>
@@ -126,16 +127,16 @@ export default function CompanyApplicationDetailPage() {
 
       <div className="mt-6">
         <h2 className="font-semibold">Thư ứng tuyển</h2>
-        <p className="mt-2 whitespace-pre-line text-slate-700">
+        <p className="mt-2 whitespace-pre-line break-words text-slate-700">
           {application.cover_letter || "Ứng viên không gửi thư ứng tuyển."}
         </p>
       </div>
 
-      <div className="mt-6 flex flex-wrap items-end gap-3">
-        <label className="text-sm font-medium">
+      <div className="mt-6 flex flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+        <label className="text-sm font-medium sm:min-w-52">
           Trạng thái hồ sơ
           <select
-            className="mt-1 block rounded-lg border border-slate-300 bg-white px-3 py-2.5"
+            className="mt-1 block min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5"
             value={application.status}
             disabled={
               statusMutation.isPending ||
@@ -150,6 +151,10 @@ export default function CompanyApplicationDetailPage() {
             ))}
           </select>
         </label>
+        <MessageButton
+          applicationId={application.id}
+          className="w-full sm:w-auto"
+        />
         {application.has_cv ? (
           <button
             type="button"
@@ -158,7 +163,7 @@ export default function CompanyApplicationDetailPage() {
                 setErrorMessage("Không tải được CV của ứng viên, hãy thử lại."),
               )
             }
-            className="rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white"
+            className="min-h-11 break-words rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white"
           >
             Tải CV đính kèm khi nộp
             {application.cv_filename ? ` (${application.cv_filename})` : ""}

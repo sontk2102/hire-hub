@@ -19,6 +19,7 @@ from app.db.base import Base
 from app.models.user import utcnow
 
 if TYPE_CHECKING:
+    from app.models.chat import Conversation
     from app.models.job import Job
     from app.models.user import User
 
@@ -94,6 +95,13 @@ class Application(Base):
 
     job: Mapped["Job"] = relationship(back_populates="applications")
     candidate: Mapped["User"] = relationship(back_populates="applications")
+    # Withdrawing deletes the application, which cascades to the
+    # conversation and its messages.
+    conversation: Mapped["Conversation | None"] = relationship(
+        back_populates="application",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
 
 
 class SavedJob(Base):

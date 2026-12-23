@@ -1,5 +1,7 @@
 from sqlalchemy import func, select
 
+from app.models.application import Application
+from app.models.chat import Conversation, Message
 from app.models.job import Job, JobStatus, Skill
 from app.models.profile import CandidateProfile, Company
 from app.models.user import User, UserRole
@@ -13,7 +15,8 @@ def test_seed_demo_data_creates_roles_jobs_and_is_idempotent(client):
         seed_demo_data(db)
         seed_demo_data(db)  # second run must not duplicate or fail
 
-        assert db.scalar(select(func.count()).select_from(User)) == 2
+        # candidate + company + demo admin (non-production seed only)
+        assert db.scalar(select(func.count()).select_from(User)) == 3
         assert db.scalar(select(func.count()).select_from(CandidateProfile)) == 1
         assert db.scalar(select(func.count()).select_from(Company)) == 1
         # Demo jobs/skills are seeded once, not duplicated on re-run.

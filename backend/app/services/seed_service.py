@@ -10,7 +10,10 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.core.security import hash_password
+from app.models.application import Application, ApplicationStatus
+from app.models.chat import Conversation, Message
 from app.models.job import (
     ExperienceLevel,
     Job,
@@ -29,6 +32,14 @@ DEMO_CANDIDATE = {
     "headline": "Fullstack Developer (ReactJS + FastAPI)",
     "bio": "Tài khoản demo: ứng viên mẫu để xem luồng tìm việc và nộp hồ sơ.",
     "location": "TP. Hồ Chí Minh",
+}
+
+# Demo admin is seeded ONLY outside production (see seed_demo_data):
+# a public admin with a known password must never exist on the live
+# demo. Locally it lets you open /admin with the shared demo password.
+DEMO_ADMIN = {
+    "email": "admin@hirehub.demo",
+    "full_name": "HireHub Demo Admin",
 }
 
 DEMO_COMPANY = {
@@ -181,6 +192,88 @@ def _get_or_create_user(
     return user, True
 
 
+def _seed_demo_chat(db: Session, candidate: User, company: Company) -> None:
+    """One demo application + conversation so chat works immediately
+    with the two demo accounts. Idempotent; existing rows (and any
+    messages visitors added) are left untouched."""
+    job = db.scalar(
+        select(Job)
+        .where(Job.company_id == company.id)
+        .order_by(Job.id)
+        .limit(1)
+    )
+    if job is None:
+        return
+    application = db.scalar(
+        select(Application).where(
+            Application.job_id == job.id,
+            Application.candidate_id == candidate.id,
+        )
+    )
+    if application is None:
+        application = Application(
+            job_id=job.id,
+            candidate_id=candidate.id,
+            cover_letter=(
+                "Em chào anh/chị, em ứng tuyển vị trí này và rất mong "
+                "được trao đổi thêm về kinh nghiệm React/FastAPI của em."
+            ),
+            status=ApplicationStatus.REVIEWING,
+        )
+        db.add(application)
+        db.flush()
+    conversation = db.scalar(
+        select(Conversation).where(
+            Conversation.application_id == application.id
+        )
+    )
+    if conversation is None:
+        conversation = Conversation(
+            application_id=application.id,
+            candidate_id=candidate.id,
+            company_user_id=company.owner_id,
+        )
+        db.add(conversation)
+        db.flush()
+    existing = db.scalar(
+        select(Message.id)
+        .where(Message.conversation_id == conversation.id)
+        .limit(1)
+    )
+    if existing is None:
+        from app.models.user import utcnow
+
+        now = utcnow()
+        db.add_all(
+            [
+                Message(
+                    conversation_id=conversation.id,
+                    sender_id=candidate.id,
+                    body=(
+                        "Em chào anh/chị, em vừa nộp hồ sơ cho vị trí "
+                        "này. Anh/chị xem giúp em nhé!"
+                    ),
+                    client_message_id="seed-demo-message-1",
+                    read_at=now,
+                    created_at=now,
+                ),
+                Message(
+                    conversation_id=conversation.id,
+                    sender_id=company.owner_id,
+                    body=(
+                        "Chào bạn, cảm ơn bạn đã ứng tuyển. Team sẽ xem "
+                        "hồ sơ và phản hồi sớm nhé!"
+                    ),
+                    client_message_id="seed-demo-message-2",
+                    # Left unread so the demo candidate sees the badge.
+                    read_at=None,
+                    created_at=now,
+                ),
+            ]
+        )
+        conversation.last_message_at = now
+
+
 def seed_demo_data(db: Session) -> None:
     """Create demo accounts/skills/jobs if missing. Safe to run repeatedly;
     existing rows (and any edits visitors made) are left untouched."""
@@ -221,5 +314,31 @@ def seed_demo_data(db: Session) -> None:
         db.flush()
 
     _seed_demo_jobs(db, company)
+    db.flush()
+    _seed_demo_chat(db, candidate, company)
+
+    if settings.environment.strip().lower() in {
+        "development",
+        "dev",
+        "local",
+        "test",
+    }:
+        # Local/demo only (whitelist, so a typo'd ENVIRONMENT on a
+        # public deployment cannot create a known-password admin).
+        # Production uses ADMIN_EMAIL/ADMIN_PASSWORD instead.
+        _get_or_create_user(
+            db,
+            DEMO_ADMIN["email"],
+            DEMO_ADMIN["full_name"],
+            UserRole.ADMIN,
+        )
+    else:
+        # A demo admin created earlier in dev must not stay usable
+        # if this database is later served as production.
+        demo_admin = db.scalar(
+            select(User).where(User.email == DEMO_ADMIN["email"])
+        )
+        if demo_admin is not None and demo_admin.role == UserRole.ADMIN:
+            demo_admin.is_active = False
 
     db.commit()

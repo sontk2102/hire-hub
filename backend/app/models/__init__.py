@@ -5,6 +5,8 @@ from app.models.application import (
     CandidateCv,
     SavedJob,
 )
+from app.models.audit import AdminAuditLog
+from app.models.chat import Conversation, Message
 from app.models.job import (
     ExperienceLevel,
     Job,
@@ -17,15 +19,18 @@ from app.models.profile import CandidateProfile, Company
 from app.models.user import User, UserRole
 
 __all__ = [
+    "AdminAuditLog",
     "Application",
     "ApplicationStatus",
     "CandidateCv",
     "CandidateProfile",
     "Company",
+    "Conversation",
     "ExperienceLevel",
     "Job",
     "JobStatus",
     "JobType",
+    "Message",
     "SavedJob",
     "Skill",
     "User",

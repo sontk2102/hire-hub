@@ -8,9 +8,9 @@ import { JOB_STATUS_LABELS, formatDate } from "../components/JobCard";
 
 function StatCard({ label, value, children }) {
   return (
-    <div className="rounded-2xl bg-white p-5 shadow-sm">
+    <div className="rounded-2xl bg-white p-4 shadow-sm sm:p-5">
       <p className="text-sm text-slate-500">{label}</p>
-      <p className="mt-1 text-3xl font-bold">{value}</p>
+      <p className="mt-1 text-2xl font-bold sm:text-3xl">{value}</p>
       {children}
     </div>
   );
@@ -37,11 +37,11 @@ export default function CompanyDashboardPage() {
 
   if (dashboardQuery.isError) {
     return (
-      <section className="rounded-3xl bg-white p-8 text-center shadow-sm">
+      <section className="rounded-3xl bg-white p-5 text-center shadow-sm sm:p-8">
         <p className="text-red-600">Không tải được dashboard.</p>
         <button
           onClick={() => dashboardQuery.refetch()}
-          className="mt-4 rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white"
+          className="mt-4 rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white"
         >
           Thử lại
         </button>
@@ -53,26 +53,26 @@ export default function CompanyDashboardPage() {
 
   return (
     <section>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <div>
-          <h1 className="text-3xl font-bold">Dashboard nhà tuyển dụng</h1>
+          <h1 className="break-words text-2xl font-bold sm:text-3xl">Dashboard nhà tuyển dụng</h1>
           <p className="mt-2 text-slate-600">
             Tổng quan tin tuyển dụng và hồ sơ ứng viên của công ty bạn.
           </p>
         </div>
         <Link
           to="/company/jobs/new"
-          className="rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white"
+          className="rounded-lg bg-indigo-600 px-5 py-3 text-center font-medium text-white"
         >
           + Đăng tin mới
         </Link>
       </div>
 
-      <div className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Tổng tin tuyển dụng" value={dashboard.total_jobs}>
           <Link
             to="/company/jobs"
-            className="mt-1 inline-block text-sm font-medium text-indigo-600"
+            className="mt-1 inline-block py-1.5 text-sm font-medium text-indigo-600"
           >
             Quản lý tin →
           </Link>
@@ -92,7 +92,7 @@ export default function CompanyDashboardPage() {
       </div>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <div className="rounded-3xl bg-white p-6 shadow-sm">
+        <div className="rounded-3xl bg-white p-5 shadow-sm sm:p-6">
           <h2 className="font-semibold">Tin theo trạng thái</h2>
           <dl className="mt-4 space-y-2 text-sm">
             {Object.entries(JOB_STATUS_LABELS).map(([status, label]) => (
@@ -105,7 +105,7 @@ export default function CompanyDashboardPage() {
             ))}
           </dl>
         </div>
-        <div className="rounded-3xl bg-white p-6 shadow-sm">
+        <div className="rounded-3xl bg-white p-5 shadow-sm sm:p-6">
           <h2 className="font-semibold">Hồ sơ theo trạng thái</h2>
           <dl className="mt-4 space-y-2 text-sm">
             {Object.entries(APPLICATION_STATUS_LABELS).map(
@@ -122,7 +122,7 @@ export default function CompanyDashboardPage() {
         </div>
       </div>
 
-      <div className="mt-6 rounded-3xl bg-white p-6 shadow-sm">
+      <div className="mt-6 rounded-3xl bg-white p-5 shadow-sm sm:p-6">
         <h2 className="font-semibold">Hồ sơ ứng tuyển gần đây</h2>
         {dashboard.recent_applications.length === 0 ? (
           <p className="mt-3 text-sm text-slate-500">
@@ -134,16 +134,16 @@ export default function CompanyDashboardPage() {
             {dashboard.recent_applications.map((application) => (
               <li
                 key={application.id}
-                className="flex flex-wrap items-center justify-between gap-2 py-3"
+                className="flex flex-col items-start justify-between gap-2 py-3 sm:flex-row sm:flex-wrap sm:items-center"
               >
-                <div>
+                <div className="min-w-0">
                   <Link
                     to={`/company/applications/${application.id}`}
-                    className="font-medium hover:text-indigo-600"
+                    className="break-words font-medium hover:text-indigo-600"
                   >
                     {application.candidate.full_name}
                   </Link>
-                  <p className="text-sm text-slate-600">
+                  <p className="break-words text-sm text-slate-600">
                     {application.job.title} · nộp ngày{" "}
                     {formatDate(application.created_at)}
                     {application.has_cv ? " · Có CV" : " · Chưa có CV"}

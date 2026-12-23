@@ -38,7 +38,7 @@ export default function SaveJobButton({ jobId, className = "" }) {
     return (
       <Link
         to="/login"
-        className={`rounded-lg border border-slate-300 px-3 py-2 text-sm font-medium hover:border-indigo-300 hover:text-indigo-600 ${className}`}
+        className={`inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-slate-300 px-3 py-2.5 text-sm font-medium hover:border-indigo-300 hover:text-indigo-600 sm:w-auto ${className}`}
       >
         ♡ Lưu việc
       </Link>
@@ -47,7 +47,7 @@ export default function SaveJobButton({ jobId, className = "" }) {
   if (!isCandidate) return null;
 
   return (
-    <span className="inline-flex flex-col items-start gap-1">
+    <span className="flex w-full flex-col items-stretch gap-1 sm:inline-flex sm:w-auto sm:items-start">
     <button
       type="button"
       disabled={
@@ -55,7 +55,7 @@ export default function SaveJobButton({ jobId, className = "" }) {
       }
       onClick={() => mutation.mutate()}
       aria-pressed={isSaved}
-      className={`rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-60 ${
+      className={`min-h-11 w-full rounded-lg border px-3 py-2.5 text-sm font-medium disabled:opacity-60 sm:w-auto ${
         isSaved
           ? "border-indigo-300 bg-indigo-50 text-indigo-700"
           : "border-slate-300 hover:border-indigo-300 hover:text-indigo-600"

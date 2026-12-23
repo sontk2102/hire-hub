@@ -17,6 +17,15 @@ class RegisterRequest(BaseModel):
         return value
     role: UserRole = UserRole.CANDIDATE
 
+    @field_validator("role")
+    @classmethod
+    def role_must_not_be_admin(cls, value: UserRole) -> UserRole:
+        # Public registration must never mint an admin, even though
+        # UserRole now contains ADMIN for the admin area.
+        if value == UserRole.ADMIN:
+            raise ValueError("Admin accounts cannot be self-registered")
+        return value
+
 
 class LoginRequest(BaseModel):
     email: EmailStr

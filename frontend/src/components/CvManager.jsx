@@ -84,7 +84,7 @@ export default function CvManager({ compact = false }) {
       className={
         compact
           ? "rounded-2xl border border-slate-200 bg-slate-50 p-4"
-          : "rounded-3xl bg-white p-8 shadow-sm"
+          : "rounded-3xl bg-white p-5 shadow-sm sm:p-8"
       }
     >
       <h2 className={compact ? "font-semibold" : "text-2xl font-bold"}>
@@ -114,7 +114,7 @@ export default function CvManager({ compact = false }) {
       )}
       {hasCv && (
         <p className="mt-3 text-sm text-slate-600">
-          <span className="font-medium text-slate-900">
+          <span className="break-all font-medium text-slate-900">
             {cvQuery.data.filename}
           </span>{" "}
           · {formatSize(cvQuery.data.size_bytes)} · tải lên{" "}
@@ -127,8 +127,8 @@ export default function CvManager({ compact = false }) {
         <p className="mt-3 text-sm text-red-600">{errorMessage}</p>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-2 text-sm">
-        <label className="cursor-pointer rounded-lg bg-indigo-600 px-4 py-2.5 font-medium text-white">
+      <div className="mt-4 flex flex-col gap-2 text-sm min-[420px]:flex-row min-[420px]:flex-wrap">
+        <label className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg bg-indigo-600 px-4 py-2.5 text-center font-medium text-white">
           {uploadMutation.isPending
             ? "Đang tải lên..."
             : hasCv
@@ -151,7 +151,7 @@ export default function CvManager({ compact = false }) {
                   setErrorMessage("Không tải được CV, hãy thử lại."),
                 )
               }
-              className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium"
+              className="min-h-11 rounded-lg border border-slate-300 bg-white px-4 py-2.5 font-medium"
             >
               Tải CV xuống
             </button>
@@ -163,7 +163,7 @@ export default function CvManager({ compact = false }) {
                   deleteMutation.mutate();
                 }
               }}
-              className="rounded-lg bg-red-50 px-4 py-2.5 font-medium text-red-700 disabled:opacity-60"
+              className="min-h-11 rounded-lg bg-red-50 px-4 py-2.5 font-medium text-red-700 disabled:opacity-60"
             >
               Xóa CV
             </button>

@@ -31,8 +31,12 @@ export default function LoginPage() {
   async function onSubmit({ email, password }) {
     setServerError("");
     try {
-      await login(email, password);
-      navigate(location.state?.from?.pathname ?? "/", { replace: true });
+      const currentUser = await login(email, password);
+      navigate(
+        location.state?.from?.pathname ??
+          (currentUser.role === "admin" ? "/admin" : "/"),
+        { replace: true },
+      );
     } catch (error) {
       const status = error?.response?.status;
       if (status === 429) {
@@ -53,13 +57,13 @@ export default function LoginPage() {
   return (
     <form
       onSubmit={handleSubmit(onSubmit)}
-      className="mx-auto max-w-md rounded-3xl bg-white p-8 shadow-sm"
+      className="mx-auto max-w-md rounded-3xl bg-white p-5 shadow-sm sm:p-8"
     >
       <h1 className="text-2xl font-bold">Đăng nhập</h1>
       <label className="mt-6 block text-sm font-medium">Email</label>
       <input
         type="email"
-        className="mt-1 w-full rounded-lg border px-3 py-2"
+        className="mt-1 min-h-11 w-full rounded-lg border px-3 py-2.5"
         {...register("email")}
       />
       {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>}
@@ -67,7 +71,7 @@ export default function LoginPage() {
       <label className="mt-4 block text-sm font-medium">Mật khẩu</label>
       <input
         type="password"
-        className="mt-1 w-full rounded-lg border px-3 py-2"
+        className="mt-1 min-h-11 w-full rounded-lg border px-3 py-2.5"
         {...register("password")}
       />
       {errors.password && (
@@ -84,18 +88,18 @@ export default function LoginPage() {
       </button>
       <div className="mt-4 rounded-xl bg-slate-50 p-3 text-center text-sm text-slate-600">
         <p className="font-medium text-slate-700">Tài khoản demo (bấm để điền sẵn)</p>
-        <div className="mt-2 flex justify-center gap-2">
+        <div className="mt-2 flex flex-col justify-center gap-2 min-[420px]:flex-row">
           <button
             type="button"
             onClick={() => fillDemo("candidate@hirehub.demo")}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-indigo-600 hover:bg-indigo-50"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-medium text-indigo-600 hover:bg-indigo-50"
           >
             Ứng viên demo
           </button>
           <button
             type="button"
             onClick={() => fillDemo("company@hirehub.demo")}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium text-indigo-600 hover:bg-indigo-50"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 font-medium text-indigo-600 hover:bg-indigo-50"
           >
             Công ty demo
           </button>

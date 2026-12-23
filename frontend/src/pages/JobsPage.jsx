@@ -32,7 +32,7 @@ function filtersFromParams(params) {
 }
 
 const inputClass =
-  "w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm";
+  "min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm";
 
 export default function JobsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -93,14 +93,14 @@ export default function JobsPage() {
 
   return (
     <section>
-      <h1 className="text-3xl font-bold">Việc làm</h1>
+      <h1 className="break-words text-2xl font-bold sm:text-3xl">Việc làm</h1>
       <p className="mt-2 text-slate-600">
         Tìm việc theo từ khóa, địa điểm, kỹ năng và mức lương.
       </p>
 
       <form
         onSubmit={applyFilters}
-        className="mt-6 grid gap-3 rounded-3xl bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-3"
+        className="mt-6 grid gap-3 rounded-3xl bg-white p-4 shadow-sm sm:grid-cols-2 sm:p-5 lg:grid-cols-3"
       >
         <label className="text-sm font-medium">
           Từ khóa
@@ -184,15 +184,15 @@ export default function JobsPage() {
           </select>
         </label>
 
-        <div className="flex items-end gap-3 sm:col-span-2 lg:col-span-3">
-          <button className="rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white">
+        <div className="flex flex-col gap-3 min-[420px]:flex-row min-[420px]:items-end sm:col-span-2 lg:col-span-3">
+          <button className="min-h-11 w-full rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white min-[420px]:w-auto">
             Tìm kiếm
           </button>
           {hasActiveFilters && (
             <button
               type="button"
               onClick={clearFilters}
-              className="rounded-lg border border-slate-300 px-5 py-2.5 font-medium"
+              className="min-h-11 w-full rounded-lg border border-slate-300 px-5 py-3 font-medium min-[420px]:w-auto"
             >
               Xóa bộ lọc
             </button>
@@ -202,7 +202,7 @@ export default function JobsPage() {
 
       <div className="mt-8">
         {jobsQuery.isLoading && (
-          <div className="grid gap-4 sm:grid-cols-2" aria-label="Đang tải">
+          <div className="grid gap-4 md:grid-cols-2" aria-label="Đang tải">
             {[1, 2, 3, 4].map((item) => (
               <div
                 key={item}
@@ -213,14 +213,14 @@ export default function JobsPage() {
         )}
 
         {jobsQuery.isError && (
-          <div className="rounded-3xl bg-white p-8 text-center shadow-sm">
+          <div className="rounded-3xl bg-white p-5 text-center shadow-sm sm:p-8">
             <p className="text-red-600">
               Không tải được danh sách việc làm. Hãy kiểm tra backend rồi
               thử lại.
             </p>
             <button
               onClick={() => jobsQuery.refetch()}
-              className="mt-4 rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white"
+              className="mt-4 rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white"
             >
               Thử lại
             </button>
@@ -228,7 +228,7 @@ export default function JobsPage() {
         )}
 
         {jobsQuery.isSuccess && jobsQuery.data.total === 0 && (
-          <div className="rounded-3xl bg-white p-8 text-center shadow-sm">
+          <div className="rounded-3xl bg-white p-5 text-center shadow-sm sm:p-8">
             <p className="font-medium">Không tìm thấy việc làm phù hợp.</p>
             <p className="mt-1 text-sm text-slate-500">
               Thử nới lỏng bộ lọc hoặc xóa từ khóa tìm kiếm.
@@ -236,7 +236,7 @@ export default function JobsPage() {
             {hasActiveFilters && (
               <button
                 onClick={clearFilters}
-                className="mt-4 rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white"
+                className="mt-4 rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white"
               >
                 Xóa bộ lọc
               </button>
@@ -250,26 +250,26 @@ export default function JobsPage() {
               Tìm thấy {jobsQuery.data.total} việc làm · Trang {page}/
               {totalPages}
             </p>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2">
+            <div className="mt-4 grid gap-4 md:grid-cols-2">
               {jobsQuery.data.items.map((job) => (
                 <JobCard key={job.id} job={job} />
               ))}
             </div>
-            <div className="mt-6 flex items-center justify-center gap-3">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
               <button
                 disabled={page <= 1}
                 onClick={() => goToPage(page - 1)}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium disabled:opacity-50"
+                className="min-h-11 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium disabled:opacity-50 min-[420px]:flex-none sm:px-4 sm:text-base"
               >
                 ← Trang trước
               </button>
-              <span className="text-sm text-slate-600">
+              <span className="order-first w-full text-center text-sm text-slate-600 min-[420px]:order-none min-[420px]:w-auto">
                 {page} / {totalPages}
               </span>
               <button
                 disabled={page >= totalPages}
                 onClick={() => goToPage(page + 1)}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium disabled:opacity-50"
+                className="min-h-11 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium disabled:opacity-50 min-[420px]:flex-none sm:px-4 sm:text-base"
               >
                 Trang sau →
               </button>

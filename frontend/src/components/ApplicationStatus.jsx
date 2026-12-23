@@ -31,7 +31,7 @@ const STATUS_STYLES = {
 export default function ApplicationStatusBadge({ status }) {
   return (
     <span
-      className={`rounded-full px-3 py-1 text-xs font-medium ${STATUS_STYLES[status] ?? "bg-slate-100 text-slate-600"}`}
+      className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${STATUS_STYLES[status] ?? "bg-slate-100 text-slate-600"}`}
     >
       {APPLICATION_STATUS_LABELS[status] ?? status}
     </span>

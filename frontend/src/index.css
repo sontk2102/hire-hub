@@ -1,5 +1,42 @@
 @import "tailwindcss";
 
+html {
+  /* Prevent any stray wide element from causing horizontal scrolling. */
+  overflow-x: clip;
+}
+
 body {
   @apply bg-slate-50 text-slate-900 antialiased;
+  overflow-x: clip;
+  overflow-wrap: break-word;
+}
+
+#root {
+  min-width: 0;
+}
+
+img,
+svg,
+video {
+  max-width: 100%;
+  height: auto;
+}
+
+/* Comfortable touch targets and no iOS focus-zoom on small screens. */
+@media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
+input,
+select,
+textarea {
+  max-width: 100%;
+}
+
+button {
+  touch-action: manipulation;
 }

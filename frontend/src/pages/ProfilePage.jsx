@@ -76,12 +76,12 @@ export default function ProfilePage() {
         setSaved(false);
         mutation.mutate(values);
       })}
-      className="mx-auto max-w-2xl rounded-3xl bg-white p-8 shadow-sm"
+      className="mx-auto max-w-2xl rounded-3xl bg-white p-5 shadow-sm sm:p-8"
     >
       <h1 className="text-2xl font-bold">
         {user.role === "company" ? "Hồ sơ công ty" : "Hồ sơ ứng viên"}
       </h1>
-      <p className="mt-1 text-sm text-slate-500">
+      <p className="mt-1 break-all text-sm text-slate-500">
         {user.full_name} · {user.email}
       </p>
 
@@ -91,7 +91,7 @@ export default function ProfilePage() {
           {field.textarea ? (
             <textarea
               rows={4}
-              className="mt-1 w-full rounded-lg border px-3 py-2"
+              className="mt-1 min-h-11 w-full rounded-lg border px-3 py-2.5"
               maxLength={5000}
               {...register(field.name)}
             />
@@ -99,7 +99,7 @@ export default function ProfilePage() {
             <input
               placeholder={field.placeholder}
               maxLength={field.name.endsWith("_url") || field.name === "website" ? 2048 : 255}
-              className="mt-1 w-full rounded-lg border px-3 py-2"
+              className="mt-1 min-h-11 w-full rounded-lg border px-3 py-2.5"
               {...register(field.name, {
                 // Company name is NOT NULL in the DB; blank must be a
                 // field error here, not a generic save failure.
@@ -127,7 +127,7 @@ export default function ProfilePage() {
 
       <button
         disabled={formState.isSubmitting || mutation.isPending}
-        className="mt-6 rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white disabled:opacity-60"
+        className="mt-6 w-full rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white disabled:opacity-60 sm:w-auto"
       >
         {mutation.isPending ? "Đang lưu..." : "Lưu hồ sơ"}
       </button>

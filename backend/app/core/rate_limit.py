@@ -148,3 +148,32 @@ def cv_upload_rate_limit(user_id: int) -> None:
         settings.cv_upload_rate_limit_attempts,
         settings.cv_upload_rate_limit_window_seconds,
     )
+
+
+def check_message_rate_limit(user_id: int) -> int | None:
+    """Chat send bucket shared by REST and WebSocket.
+
+    Returns ``None`` when allowed, else Retry-After seconds. The
+    WebSocket path cannot raise HTTPException, so callers decide how
+    to surface the limit (REST: 429, WS: error event).
+    """
+    return auth_rate_limiter.check(
+        f"chat-message:user:{user_id}",
+        settings.chat_rate_limit_attempts,
+        settings.chat_rate_limit_window_seconds,
+    )
+
+
+def ws_ticket_rate_limit(user_id: int) -> None:
+    """Bound ticket minting (each ticket is stored until used)."""
+    _enforce_user("ws-ticket", user_id, 60, 60)
+
+
+def message_rate_limit(user_id: int) -> None:
+    retry_after = check_message_rate_limit(user_id)
+    if retry_after is not None:
+        raise HTTPException(
+            status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+            detail="Too many messages. Please slow down.",
+            headers={"Retry-After": str(retry_after)},
+        )

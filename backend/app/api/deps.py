@@ -43,3 +43,18 @@ def require_role(role: UserRole):
         return current_user
 
     return checker
+
+
+def require_roles(*roles: UserRole):
+    """Dependency factory for endpoints shared by several roles."""
+
+    def checker(current_user: User = Depends(get_current_user)) -> User:
+        if current_user.role not in roles:
+            allowed = ", ".join(role.value for role in roles)
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail=f"This action requires one of these roles: {allowed}",
+            )
+        return current_user
+
+    return checker

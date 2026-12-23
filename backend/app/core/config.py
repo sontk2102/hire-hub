@@ -43,6 +43,27 @@ class Settings(BaseSettings):
     apply_rate_limit_window_seconds: int = 3600
     cv_upload_rate_limit_attempts: int = 20
     cv_upload_rate_limit_window_seconds: int = 3600
+    # Per-user chat message limit (REST + WebSocket share one bucket).
+    chat_rate_limit_attempts: int = 60
+    chat_rate_limit_window_seconds: int = 60
+
+    # Optional bootstrap admin. When both are set, the app creates
+    # that admin on startup if missing (see services/admin_service.py).
+    # It never promotes an existing candidate/company account and
+    # never resets an existing admin password. Use a strong, unique
+    # password; there is no default admin credential in production.
+    admin_email: str | None = None
+    admin_password: str | None = None
+    admin_full_name: str = "HireHub Admin"
+
+    @field_validator("admin_email", "admin_password", mode="before")
+    @classmethod
+    def empty_admin_env_is_unset(cls, value):
+        # Docker Compose passes ${ADMIN_EMAIL:-} etc., i.e. empty
+        # strings when unset; treat blank as not configured.
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("database_url", mode="before")
     @classmethod
@@ -71,6 +92,18 @@ class Settings(BaseSettings):
             )
         if self.access_token_expire_minutes <= 0:
             raise ValueError("ACCESS_TOKEN_EXPIRE_MINUTES must be positive")
+        if bool(self.admin_email) != bool(self.admin_password):
+            raise ValueError(
+                "ADMIN_EMAIL and ADMIN_PASSWORD must be set together"
+            )
+        if self.admin_password is not None and len(self.admin_password) < 12:
+            raise ValueError("ADMIN_PASSWORD must be at least 12 characters")
+        if self.admin_email is not None and (
+            "@" not in self.admin_email or len(self.admin_email) > 255
+        ):
+            raise ValueError("ADMIN_EMAIL must be a valid email address")
+        if not self.admin_full_name.strip() or len(self.admin_full_name) > 255:
+            raise ValueError("ADMIN_FULL_NAME must be 1..255 characters")
         return self
 
     @property

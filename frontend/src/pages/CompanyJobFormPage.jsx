@@ -27,7 +27,7 @@ const EMPTY_FORM = {
 };
 
 const inputClass =
-  "mt-1 w-full rounded-lg border border-slate-300 px-3 py-2";
+  "mt-1 min-h-11 w-full rounded-lg border border-slate-300 px-3 py-2.5";
 
 function errorDetail(error) {
   const detail = error?.response?.data?.detail;
@@ -138,14 +138,14 @@ export default function CompanyJobFormPage() {
 
   if (isEditing && jobQuery.isError) {
     return (
-      <section className="rounded-3xl bg-white p-8 text-center shadow-sm">
+      <section className="rounded-3xl bg-white p-5 text-center shadow-sm sm:p-8">
         <h1 className="text-2xl font-bold">Không tải được tin tuyển dụng</h1>
         <p className="mt-2 text-slate-600">
           Tin có thể không tồn tại hoặc không thuộc công ty của bạn.
         </p>
         <Link
           to="/company/jobs"
-          className="mt-5 inline-block rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white"
+          className="mt-5 inline-block rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white"
         >
           ← Về danh sách tin của tôi
         </Link>
@@ -156,7 +156,7 @@ export default function CompanyJobFormPage() {
   return (
     <form
       onSubmit={handleSubmit}
-      className="mx-auto max-w-3xl rounded-3xl bg-white p-8 shadow-sm"
+      className="mx-auto max-w-3xl rounded-3xl bg-white p-5 shadow-sm sm:p-8"
     >
       <Link to="/company/jobs" className="text-sm font-medium text-indigo-600">
         ← Tin của tôi
@@ -169,8 +169,8 @@ export default function CompanyJobFormPage() {
         khai ngay.
       </p>
 
-      <div className="mt-6 grid gap-5 sm:grid-cols-2">
-        <label className="text-sm font-medium sm:col-span-2">
+      <div className="mt-6 grid gap-5 md:grid-cols-2">
+        <label className="text-sm font-medium md:col-span-2">
           Tiêu đề *
           <input
             required
@@ -291,7 +291,7 @@ export default function CompanyJobFormPage() {
           </datalist>
         </label>
 
-        <label className="text-sm font-medium sm:col-span-2">
+        <label className="text-sm font-medium md:col-span-2">
           Mô tả công việc *
           <textarea
             required
@@ -310,10 +310,10 @@ export default function CompanyJobFormPage() {
         </p>
       )}
 
-      <div className="mt-6 flex flex-wrap gap-3">
+      <div className="mt-6 flex flex-col gap-3 min-[420px]:flex-row min-[420px]:flex-wrap">
         <button
           disabled={mutation.isPending}
-          className="rounded-lg bg-indigo-600 px-6 py-3 font-medium text-white disabled:opacity-60"
+          className="w-full rounded-lg bg-indigo-600 px-6 py-3 font-medium text-white disabled:opacity-60 min-[420px]:w-auto"
         >
           {mutation.isPending
             ? "Đang lưu..."
@@ -323,7 +323,7 @@ export default function CompanyJobFormPage() {
         </button>
         <Link
           to="/company/jobs"
-          className="rounded-lg border border-slate-300 px-6 py-3 font-medium"
+          className="w-full rounded-lg border border-slate-300 px-6 py-3 text-center font-medium min-[420px]:w-auto"
         >
           Hủy
         </Link>

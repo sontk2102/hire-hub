@@ -228,16 +228,16 @@ Mỗi trang phải có đủ 4 trạng thái: loading (skeleton), empty, error, 
 - [x] Company xem ứng viên + chi tiết hồ sơ, tải CV ứng viên, đổi trạng thái, dashboard thống kê; candidate dashboard tổng quan
 - **Done khi:** chạy trọn luồng nộp → duyệt → phỏng vấn bằng tài khoản demo. → Đã kiểm chứng bằng 11 test applications (tổng 30 backend test pass tại thời điểm Tuần 3) + frontend build + migration `0005` upgrade/downgrade/upgrade trên SQLite; đã push GitHub (commit `7c296c8`) và deploy live trên Render https://hirehub-98sl.onrender.com.
 
-### Tuần 4 — Hoàn thiện portfolio (polish đã làm ở local, chưa push/deploy)
+### Tuần 4 — Hoàn thiện portfolio (đã push/deploy, CI xanh)
 - [x] pytest cho auth, phân quyền, nộp trùng, filter job, saved jobs, CV/snapshot, deadline, state machine, dashboard, rate limiting, hardening (43 test pass ở local)
 - [x] Docker hóa frontend/backend, `docker compose up` chạy được từ máy sạch
-- [x] GitHub Actions: `.github/workflows/ci.yml` chạy pytest backend (Python 3.12) + `npm ci`/`npm run build` frontend (Node 22) + build Docker image khi push/PR vào `main` — file đã có ở local, **chưa chạy trên GitHub vì chưa push**
+- [x] GitHub Actions: `.github/workflows/ci.yml` chạy pytest backend (Python 3.12) + `npm ci`/`npm run build` frontend (Node 22) + build Docker image khi push/PR vào `main` — đã chạy xanh trên GitHub (run #1, commit `2901558`)
 - [x] Rate limiting login/register (theo IP) + apply/upload CV (theo tài khoản): sliding-window in-memory, 429 + `Retry-After`, không tin `X-Forwarded-For`, có test (trade-off: reset khi restart, không chia sẻ giữa nhiều instance, IP proxy/NAT chung một ngưỡng cho auth)
 - [x] Hardening: body quá lớn trả 413 sớm; tài nguyên của người khác trả 404 chống dò ID (sai role vẫn 403); race upload CV/rút hồ sơ/đổi trạng thái dùng conditional update/delete + bắt IntegrityError; GET dashboard/danh sách không tạo profile; frontend map lỗi 429/409/413 sang tiếng Việt, token hết hạn tự về login, đổi tài khoản xóa cache, trang 404, `.dockerignore` cho frontend/backend, Dockerfile dùng `npm ci`
 - [x] README: sơ đồ kiến trúc Mermaid + gợi ý bullet CV theo số liệu thật
-- [x] Deploy Render + seed data + tài khoản demo (https://hirehub-98sl.onrender.com, bản live Tuần 3 commit `7c296c8`)
+- [x] Deploy Render + seed data + tài khoản demo (https://hirehub-98sl.onrender.com, bản live Tuần 4 commit `352aced` + CI `2901558`)
 - [ ] README: ảnh chụp màn hình 3-4 màn hình chính (để dành, không nhúng file binary vào repo ở bước này)
-- [ ] Push bản Tuần 4 lên GitHub, kiểm chứng CI xanh và Render deploy lại
+- [x] Push bản Tuần 4 lên GitHub, kiểm chứng CI xanh và Render deploy lại
 - **Done khi:** gửi link demo cho người lạ, họ tự dùng được không cần hướng dẫn.
 
 ## 8. Khởi tạo nhanh (ngày đầu tiên)
@@ -273,8 +273,8 @@ PostgreSQL chạy bằng Docker Compose, thông tin kết nối để trong `.en
 
 ## 10. Cách viết vào CV
 
-- "Xây dựng HireHub — nền tảng tuyển dụng fullstack (React, FastAPI, PostgreSQL) với 2 vai trò candidate/company, phân quyền JWT + Argon2, rate limiting login/register, tìm kiếm/lọc/phân trang, nộp hồ sơ theo state machine, upload/snapshot CV PDF và dashboard cho cả hai phía (37 API operation theo OpenAPI, 5 migration Alembic)."
-- "Viết 36 test backend bằng pytest, đóng gói Docker Compose, deploy demo công khai trên Render kèm seed data/tài khoản demo; thiết lập workflow GitHub Actions chạy pytest + build frontend (chỉ ghi 'CI xanh' sau khi đã push và workflow chạy thành công trên GitHub)."
+- "Xây dựng HireHub — nền tảng tuyển dụng fullstack (React, FastAPI, PostgreSQL) với 2 vai trò candidate/company, phân quyền JWT + Argon2, rate limiting login/register, tìm kiếm/lọc/phân trang, nộp hồ sơ theo state machine, upload/snapshot CV PDF và dashboard cho cả hai phía (56 REST operation + 1 WebSocket endpoint, 7 migration Alembic)."
+- "Viết 59 test backend bằng pytest, đóng gói Docker Compose, deploy demo công khai trên Render kèm seed data/tài khoản demo; thiết lập workflow GitHub Actions chạy pytest + build frontend (chỉ ghi 'CI xanh' sau khi đã push và workflow chạy thành công trên GitHub)."
 
 (Gợi ý bullet đầy đủ cũng có trong README, mục "Gợi ý bullet cho CV".)
 
@@ -282,4 +282,35 @@ Chỉ ghi số liệu (số test, coverage, số endpoint) khi đã đo thật.
 
 ## 11. Ngoài phạm vi MVP (v2)
 
-Chat realtime, thanh toán, AI matching, email thông báo, đăng nhập Google, admin panel, full-text search nâng cao. Ghi vào README là hướng phát triển, không làm trước khi MVP deploy xong.
+Thanh toán, AI matching, email thông báo, đăng nhập Google, full-text
+search nâng cao. (Chat realtime và admin panel ban đầu nằm ở đây, đã
+được kéo lên làm sau khi MVP deploy xong — xem mục 12.)
+
+## 12. Responsive + chat WebSocket + admin (local, chưa push/deploy)
+
+- [x] Responsive toàn frontend: hamburger menu mobile, breakpoint
+  420/640/768/1024px, chống tràn ngang, form/dashboard/applicants xếp
+  lại cho điện thoại; frontend build OK.
+- [x] Chat gắn với từng application (migration `0006`:
+  `conversations` unique theo application, `messages` kèm
+  `client_message_id` chống trùng và `read_at` cho read receipt).
+  Chỉ candidate đã nộp + chủ công ty tham gia được; người khác 404,
+  sai role 403, admin đi đường kiểm duyệt riêng. Hồ sơ
+  `offer/rejected` thì chat chỉ-đọc lịch sử; rút hồ sơ xóa cascade.
+- [x] WebSocket thật: ticket một lần 60 giây gửi qua message đầu tiên
+  (không đưa access token vào URL), presence, typing, read receipt,
+  heartbeat ping/pong, reconnect backoff + refetch `after_id`, gửi dự
+  phòng qua REST, rate limit 60 tin/phút/tài khoản. Connection manager
+  in-memory một instance (giới hạn đã ghi trong README).
+- [x] Admin (migration `0007`: role `admin` + `admin_audit_logs`):
+  dashboard, quản lý/khóa user (chặn login/API/WS, không khóa chính
+  mình/tài khoản admin), đóng/mở tin, giám sát hồ sơ/chat metadata,
+  xem nội dung chat kiểm duyệt bắt buộc lý do + audit. Không tự đăng
+  ký admin; tạo bằng `ADMIN_EMAIL`/`ADMIN_PASSWORD`, script
+  `python -m scripts.create_admin`, hoặc admin demo chỉ seed ngoài
+  production.
+- [x] Kiểm chứng ở local: 59 backend test pass, frontend build OK,
+  migration `0001`–`0007` upgrade/downgrade/upgrade trên SQLite, E2E
+  uvicorn thật với 2 client WebSocket demo + admin khóa/mở/xem chat.
+- [ ] Push/deploy bản responsive + chat + admin khi người dùng nói
+  deploy; kiểm chứng CI + Render sau khi đẩy.

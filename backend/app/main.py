@@ -7,19 +7,24 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import applications, auth, health, jobs, profiles
+from app.api.routes import admin, applications, auth, chat, health, jobs, profiles
 from app.core.config import settings
 
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
-    if settings.seed_demo_data:
-        # Migrations have already run (see Dockerfile CMD), so the tables
-        # exist. Seeding is idempotent across restarts/redeploys.
-        from app.db.session import SessionLocal
-        from app.services.seed_service import seed_demo_data
+    # Migrations have already run (see Dockerfile CMD), so the tables
+    # exist. Both steps are idempotent across restarts/redeploys.
+    from app.db.session import SessionLocal
 
-        with SessionLocal() as db:
+    with SessionLocal() as db:
+        if settings.admin_email and settings.admin_password:
+            from app.services.admin_service import ensure_admin_from_env
+
+            ensure_admin_from_env(db)
+        if settings.seed_demo_data:
+            from app.services.seed_service import seed_demo_data
+
             seed_demo_data(db)
     yield
 
@@ -112,6 +117,8 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(profiles.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
 app.include_router(applications.router, prefix="/api")
+app.include_router(chat.router, prefix="/api")
+app.include_router(admin.router, prefix="/api")
 
 # In the single-service deployment (see root Dockerfile) the built React
 # app is copied into backend/static and served by FastAPI itself, so the

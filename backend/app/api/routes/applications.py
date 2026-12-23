@@ -41,6 +41,8 @@ from app.services.application_service import (
     CvValidationError,
     DuplicateApplicationError,
 )
+from app.services import chat_service
+from app.services.chat_realtime import chat_manager
 from app.services.job_service import JobNotFoundError, JobOwnershipError
 
 router = APIRouter(tags=["applications"])
@@ -157,14 +159,22 @@ def list_my_applications(
     "/candidate/applications/{application_id}",
     status_code=status.HTTP_204_NO_CONTENT,
 )
-def withdraw_application(
+async def withdraw_application(
     application_id: int,
     current_user: User = Depends(candidate_only),
     db: Session = Depends(get_db),
 ):
+    # Withdrawing cascades to the conversation; tell any open chat
+    # sockets before they try to send into a deleted room.
+    conversation_id = chat_service.conversation_id_for_application(
+        db, application_id
+    )
     try:
-        application_service.withdraw_application(
-            db, current_user, application_id
+        await run_in_threadpool(
+            application_service.withdraw_application,
+            db,
+            current_user,
+            application_id,
         )
     except (
         ApplicationNotFoundError,
@@ -172,6 +182,14 @@ def withdraw_application(
         ApplicationStateError,
     ) as exc:
         _raise_for_error(exc)
+    if conversation_id is not None:
+        await chat_manager.broadcast(
+            conversation_id,
+            {
+                "type": "conversation_deleted",
+                "conversation_id": conversation_id,
+            },
+        )
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
@@ -230,15 +248,19 @@ def read_company_application(
     "/company/applications/{application_id}/status",
     response_model=ApplicationResponse,
 )
-def update_application_status(
+async def update_application_status(
     application_id: int,
     data: ApplicationStatusUpdate,
     current_user: User = Depends(company_only),
     db: Session = Depends(get_db),
 ):
     try:
-        return application_service.update_application_status(
-            db, current_user, application_id, data.status
+        result = await run_in_threadpool(
+            application_service.update_application_status,
+            db,
+            current_user,
+            application_id,
+            data.status,
         )
     except (
         ApplicationNotFoundError,
@@ -246,6 +268,21 @@ def update_application_status(
         ApplicationStateError,  # invalid status transition -> 409
     ) as exc:
         _raise_for_error(exc)
+    conversation_id = chat_service.conversation_id_for_application(
+        db, application_id
+    )
+    if conversation_id is not None:
+        await chat_manager.broadcast(
+            conversation_id,
+            {
+                "type": "application_status",
+                "conversation_id": conversation_id,
+                "application_status": result.status.value,
+                "can_send": result.status
+                in chat_service.SENDABLE_STATUSES,
+            },
+        )
+    return result
 
 
 # ------------------------------------------------------------------ saved jobs

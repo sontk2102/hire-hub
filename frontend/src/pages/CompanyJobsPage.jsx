@@ -81,16 +81,16 @@ export default function CompanyJobsPage() {
 
   return (
     <section>
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-col items-stretch justify-between gap-3 sm:flex-row sm:flex-wrap sm:items-center">
         <div>
-          <h1 className="text-3xl font-bold">Tin tuyển dụng của tôi</h1>
+          <h1 className="break-words text-2xl font-bold sm:text-3xl">Tin tuyển dụng của tôi</h1>
           <p className="mt-2 text-slate-600">
             Quản lý tin nháp, tin đang tuyển và tin đã đóng.
           </p>
         </div>
         <Link
           to="/company/jobs/new"
-          className="rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white"
+          className="rounded-lg bg-indigo-600 px-5 py-3 text-center font-medium text-white"
         >
           + Đăng tin mới
         </Link>
@@ -107,10 +107,10 @@ export default function CompanyJobsPage() {
         </p>
       )}
 
-      <label className="mt-6 block max-w-xs text-sm font-medium">
+      <label className="mt-6 block w-full max-w-xs text-sm font-medium">
         Trạng thái
         <select
-          className="mt-1 w-full rounded-lg border border-slate-300 bg-white px-3 py-2"
+          className="mt-1 min-h-11 w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5"
           value={status}
           onChange={(event) => {
             setStatus(event.target.value);
@@ -139,11 +139,11 @@ export default function CompanyJobsPage() {
         )}
 
         {jobsQuery.isError && (
-          <div className="rounded-3xl bg-white p-8 text-center shadow-sm">
+          <div className="rounded-3xl bg-white p-5 text-center shadow-sm sm:p-8">
             <p className="text-red-600">Không tải được danh sách tin.</p>
             <button
               onClick={() => jobsQuery.refetch()}
-              className="mt-4 rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white"
+              className="mt-4 rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white"
             >
               Thử lại
             </button>
@@ -151,7 +151,7 @@ export default function CompanyJobsPage() {
         )}
 
         {jobsQuery.isSuccess && jobsQuery.data.total === 0 && (
-          <div className="rounded-3xl bg-white p-8 text-center shadow-sm">
+          <div className="rounded-3xl bg-white p-5 text-center shadow-sm sm:p-8">
             <p className="font-medium">
               {status
                 ? "Không có tin nào ở trạng thái này."
@@ -159,7 +159,7 @@ export default function CompanyJobsPage() {
             </p>
             <Link
               to="/company/jobs/new"
-              className="mt-4 inline-block rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white"
+              className="mt-4 inline-block rounded-lg bg-indigo-600 px-5 py-3 font-medium text-white"
             >
               Đăng tin đầu tiên
             </Link>
@@ -172,19 +172,19 @@ export default function CompanyJobsPage() {
               {jobsQuery.data.items.map((job) => (
                 <article
                   key={job.id}
-                  className="rounded-2xl bg-white p-5 shadow-sm"
+                  className="min-w-0 rounded-2xl bg-white p-4 shadow-sm sm:p-5"
                 >
                   <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h2 className="font-semibold">{job.title}</h2>
-                      <p className="mt-1 text-sm text-slate-600">
+                    <div className="min-w-0 flex-1">
+                      <h2 className="break-words font-semibold">{job.title}</h2>
+                      <p className="mt-1 break-words text-sm text-slate-600">
                         {job.location} ·{" "}
                         {JOB_TYPE_LABELS[job.job_type] ?? job.job_type} ·{" "}
                         {EXPERIENCE_LABELS[job.experience_level] ??
                           job.experience_level}{" "}
                         · {formatSalary(job)}
                       </p>
-                      <p className="mt-1 text-xs text-slate-500">
+                      <p className="mt-1 break-words text-xs text-slate-500">
                         Đăng ngày {formatDate(job.created_at)}
                         {job.application_deadline &&
                           ` · Hạn nộp ${formatDate(job.application_deadline)}`}
@@ -193,30 +193,30 @@ export default function CompanyJobsPage() {
                       </p>
                     </div>
                     <span
-                      className={`rounded-full px-3 py-1 text-xs font-medium ${STATUS_STYLES[job.status]}`}
+                      className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${STATUS_STYLES[job.status]}`}
                     >
                       {JOB_STATUS_LABELS[job.status] ?? job.status}
                     </span>
                   </div>
 
-                  <div className="mt-4 flex flex-wrap gap-2 text-sm">
+                  <div className="mt-4 grid grid-cols-2 gap-2 text-sm sm:flex sm:flex-wrap">
                     {job.status === "published" && (
                       <Link
                         to={`/jobs/${job.id}`}
-                        className="rounded-lg border border-slate-300 px-3 py-2 font-medium"
+                        className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-3 py-2.5 text-center font-medium"
                       >
                         Xem công khai
                       </Link>
                     )}
                     <Link
                       to={`/company/jobs/${job.id}/applications`}
-                      className="rounded-lg bg-indigo-50 px-3 py-2 font-medium text-indigo-700"
+                      className="inline-flex min-h-11 items-center justify-center rounded-lg bg-indigo-50 px-3 py-2.5 text-center font-medium text-indigo-700"
                     >
                       Ứng viên
                     </Link>
                     <Link
                       to={`/company/jobs/${job.id}/edit`}
-                      className="rounded-lg border border-slate-300 px-3 py-2 font-medium"
+                      className="inline-flex min-h-11 items-center justify-center rounded-lg border border-slate-300 px-3 py-2.5 text-center font-medium"
                     >
                       Sửa
                     </Link>
@@ -229,7 +229,7 @@ export default function CompanyJobsPage() {
                             nextStatus: "published",
                           })
                         }
-                        className="rounded-lg bg-emerald-600 px-3 py-2 font-medium text-white disabled:opacity-60"
+                        className="min-h-11 rounded-lg bg-emerald-600 px-3 py-2.5 font-medium text-white disabled:opacity-60"
                       >
                         Đăng tin
                       </button>
@@ -242,7 +242,7 @@ export default function CompanyJobsPage() {
                             nextStatus: "closed",
                           })
                         }
-                        className="rounded-lg bg-slate-700 px-3 py-2 font-medium text-white disabled:opacity-60"
+                        className="min-h-11 rounded-lg bg-slate-700 px-3 py-2.5 font-medium text-white disabled:opacity-60"
                       >
                         Đóng tin
                       </button>
@@ -250,7 +250,7 @@ export default function CompanyJobsPage() {
                     <button
                       disabled={deleteMutation.isPending}
                       onClick={() => handleDelete(job)}
-                      className="rounded-lg bg-red-50 px-3 py-2 font-medium text-red-700 disabled:opacity-60"
+                      className="min-h-11 rounded-lg bg-red-50 px-3 py-2.5 font-medium text-red-700 disabled:opacity-60"
                     >
                       Xóa
                     </button>
@@ -259,21 +259,21 @@ export default function CompanyJobsPage() {
               ))}
             </div>
 
-            <div className="mt-6 flex items-center justify-center gap-3">
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-2 sm:gap-3">
               <button
                 disabled={page <= 1}
                 onClick={() => setPage(page - 1)}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium disabled:opacity-50"
+                className="min-h-11 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium disabled:opacity-50 min-[420px]:flex-none sm:px-4 sm:text-base"
               >
                 ← Trang trước
               </button>
-              <span className="text-sm text-slate-600">
+              <span className="order-first w-full text-center text-sm text-slate-600 min-[420px]:order-none min-[420px]:w-auto">
                 {page} / {totalPages}
               </span>
               <button
                 disabled={page >= totalPages}
                 onClick={() => setPage(page + 1)}
-                className="rounded-lg border border-slate-300 bg-white px-4 py-2 font-medium disabled:opacity-50"
+                className="min-h-11 flex-1 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium disabled:opacity-50 min-[420px]:flex-none sm:px-4 sm:text-base"
               >
                 Trang sau →
               </button>

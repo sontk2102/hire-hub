@@ -49,12 +49,12 @@ export default function RegisterPage() {
   return (
     <form
       onSubmit={handleSubmit(onSubmit)}
-      className="mx-auto max-w-md rounded-3xl bg-white p-8 shadow-sm"
+      className="mx-auto max-w-md rounded-3xl bg-white p-5 shadow-sm sm:p-8"
     >
       <h1 className="text-2xl font-bold">Đăng ký</h1>
 
       <label className="mt-6 block text-sm font-medium">Họ tên</label>
-      <input className="mt-1 w-full rounded-lg border px-3 py-2" {...register("full_name")} />
+      <input className="mt-1 min-h-11 w-full rounded-lg border px-3 py-2.5" {...register("full_name")} />
       {errors.full_name && (
         <p className="mt-1 text-sm text-red-600">{errors.full_name.message}</p>
       )}
@@ -62,7 +62,7 @@ export default function RegisterPage() {
       <label className="mt-4 block text-sm font-medium">Email</label>
       <input
         type="email"
-        className="mt-1 w-full rounded-lg border px-3 py-2"
+        className="mt-1 min-h-11 w-full rounded-lg border px-3 py-2.5"
         {...register("email")}
       />
       {errors.email && <p className="mt-1 text-sm text-red-600">{errors.email.message}</p>}
@@ -70,7 +70,7 @@ export default function RegisterPage() {
       <label className="mt-4 block text-sm font-medium">Mật khẩu</label>
       <input
         type="password"
-        className="mt-1 w-full rounded-lg border px-3 py-2"
+        className="mt-1 min-h-11 w-full rounded-lg border px-3 py-2.5"
         {...register("password")}
       />
       {errors.password && (
@@ -78,7 +78,7 @@ export default function RegisterPage() {
       )}
 
       <label className="mt-4 block text-sm font-medium">Bạn là</label>
-      <select className="mt-1 w-full rounded-lg border px-3 py-2" {...register("role")}>
+      <select className="mt-1 min-h-11 w-full rounded-lg border px-3 py-2.5" {...register("role")}>
         <option value="candidate">Ứng viên tìm việc</option>
         <option value="company">Công ty tuyển dụng</option>
       </select>

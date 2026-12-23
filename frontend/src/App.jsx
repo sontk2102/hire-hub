@@ -15,6 +15,16 @@ const LoginPage = lazy(() => import("./pages/LoginPage"));
 const ProfilePage = lazy(() => import("./pages/ProfilePage"));
 const RegisterPage = lazy(() => import("./pages/RegisterPage"));
 const SavedJobsPage = lazy(() => import("./pages/SavedJobsPage"));
+const MessagesPage = lazy(() => import("./pages/MessagesPage"));
+const AdminDashboardPage = lazy(
+  () => import("./pages/admin/AdminDashboardPage"),
+);
+const AdminUsersPage = lazy(() => import("./pages/admin/AdminUsersPage"));
+const AdminJobsPage = lazy(() => import("./pages/admin/AdminJobsPage"));
+const AdminModerationPage = lazy(
+  () => import("./pages/admin/AdminModerationPage"),
+);
+const AdminAuditPage = lazy(() => import("./pages/admin/AdminAuditPage"));
 
 function candidatePage(element) {
   return <ProtectedRoute role="candidate">{element}</ProtectedRoute>;
@@ -22,6 +32,10 @@ function candidatePage(element) {
 
 function companyPage(element) {
   return <ProtectedRoute role="company">{element}</ProtectedRoute>;
+}
+
+function adminPage(element) {
+  return <ProtectedRoute role="admin">{element}</ProtectedRoute>;
 }
 
 export default function App() {
@@ -37,10 +51,40 @@ export default function App() {
         <Route
           path="profile"
           element={
-            <ProtectedRoute>
+            <ProtectedRoute role={["candidate", "company"]}>
               <ProfilePage />
             </ProtectedRoute>
           }
+        />
+        <Route
+          path="messages"
+          element={
+            <ProtectedRoute role={["candidate", "company"]}>
+              <MessagesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="messages/:conversationId"
+          element={
+            <ProtectedRoute role={["candidate", "company"]}>
+              <MessagesPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route path="admin" element={adminPage(<AdminDashboardPage />)} />
+        <Route
+          path="admin/users"
+          element={adminPage(<AdminUsersPage />)}
+        />
+        <Route path="admin/jobs" element={adminPage(<AdminJobsPage />)} />
+        <Route
+          path="admin/moderation"
+          element={adminPage(<AdminModerationPage />)}
+        />
+        <Route
+          path="admin/audit-logs"
+          element={adminPage(<AdminAuditPage />)}
         />
         <Route
           path="candidate/applications"
@@ -77,7 +121,7 @@ export default function App() {
         <Route
           path="*"
           element={
-            <section className="rounded-3xl bg-white p-8 text-center shadow-sm">
+            <section className="rounded-3xl bg-white p-5 text-center shadow-sm sm:p-8">
               <h1 className="text-2xl font-bold">Không tìm thấy trang</h1>
               <p className="mt-2 text-slate-600">
                 Đường dẫn này không tồn tại hoặc đã bị di chuyển.

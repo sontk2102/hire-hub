@@ -9,12 +9,18 @@ from app.db.base import Base
 
 if TYPE_CHECKING:
     from app.models.application import Application, SavedJob
+    from app.models.audit import AdminAuditLog
+    from app.models.chat import Conversation, Message
     from app.models.profile import CandidateProfile, Company
 
 
 class UserRole(str, enum.Enum):
     CANDIDATE = "candidate"
     COMPANY = "company"
+    # Admins are created only via ADMIN_EMAIL/ADMIN_PASSWORD env or
+    # the create_admin script / non-production demo seed — never via
+    # public registration (enforced in schemas/auth.py).
+    ADMIN = "admin"
 
 
 def utcnow() -> datetime:
@@ -50,4 +56,23 @@ class User(Base):
     )
     saved_jobs: Mapped[list["SavedJob"]] = relationship(
         back_populates="candidate", cascade="all, delete-orphan"
+    )
+    candidate_conversations: Mapped[list["Conversation"]] = relationship(
+        foreign_keys="Conversation.candidate_id",
+        back_populates="candidate",
+        cascade="all, delete-orphan",
+    )
+    company_conversations: Mapped[list["Conversation"]] = relationship(
+        foreign_keys="Conversation.company_user_id",
+        back_populates="company_user",
+        cascade="all, delete-orphan",
+    )
+    sent_messages: Mapped[list["Message"]] = relationship(
+        foreign_keys="Message.sender_id",
+        back_populates="sender",
+        cascade="all, delete-orphan",
+    )
+    admin_audit_logs: Mapped[list["AdminAuditLog"]] = relationship(
+        foreign_keys="AdminAuditLog.admin_id",
+        back_populates="admin",
     )
