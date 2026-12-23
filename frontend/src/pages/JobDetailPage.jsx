@@ -1,12 +1,190 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
+import {
+  apiErrorMessage,
+  applyToJob,
+  fetchAppliedJobIds,
+  fetchCvMetadata,
+} from "../api/applications";
 import { fetchJob } from "../api/jobs";
+import CvManager from "../components/CvManager";
+import SaveJobButton from "../components/SaveJobButton";
+import { useAuth } from "../features/auth/AuthContext";
 import {
   EXPERIENCE_LABELS,
   JOB_TYPE_LABELS,
   formatDate,
   formatSalary,
 } from "../components/JobCard";
+
+function ApplySection({ job }) {
+  const { user } = useAuth();
+  const queryClient = useQueryClient();
+  const [coverLetter, setCoverLetter] = useState("");
+  const [notice, setNotice] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+  const isCandidate = user?.role === "candidate";
+
+  const appliedQuery = useQuery({
+    queryKey: ["applied-job-ids"],
+    queryFn: fetchAppliedJobIds,
+    enabled: isCandidate,
+  });
+  const cvQuery = useQuery({
+    queryKey: ["candidate-cv"],
+    queryFn: fetchCvMetadata,
+    enabled: isCandidate,
+    retry: false,
+  });
+  const hasApplied = appliedQuery.data?.includes(job.id) ?? false;
+  const hasCv = cvQuery.isSuccess;
+  // Backend compares against the UTC date and still accepts
+  // applications on the deadline day itself.
+  const isExpired =
+    job.application_deadline != null &&
+    new Date().toISOString().slice(0, 10) > job.application_deadline;
+
+  const applyMutation = useMutation({
+    mutationFn: () => applyToJob(job.id, coverLetter),
+    onSuccess: () => {
+      setErrorMessage("");
+      setNotice(
+        "Đã nộp hồ sơ thành công. Bạn có thể theo dõi trạng thái ở trang Hồ sơ ứng tuyển.",
+      );
+      queryClient.invalidateQueries({ queryKey: ["applied-job-ids"] });
+      queryClient.invalidateQueries({ queryKey: ["my-applications"] });
+      queryClient.invalidateQueries({ queryKey: ["candidate-dashboard"] });
+    },
+    onError: (error) => {
+      const detail = error?.response?.data?.detail ?? "";
+      if (error?.response?.status === 409 && detail.includes("deadline")) {
+        setErrorMessage(
+          "Tin này đã hết hạn nộp hồ sơ nên không thể ứng tuyển nữa.",
+        );
+      } else if (error?.response?.status === 409) {
+        setErrorMessage("Bạn đã nộp hồ sơ cho vị trí này rồi.");
+        queryClient.invalidateQueries({ queryKey: ["applied-job-ids"] });
+      } else {
+        setErrorMessage(
+          apiErrorMessage(error, "Nộp hồ sơ thất bại, hãy thử lại."),
+        );
+      }
+    },
+  });
+
+  if (!user) {
+    return (
+      <div className="mt-8 rounded-2xl border border-slate-200 p-5">
+        <h2 className="font-semibold">Nộp hồ sơ</h2>
+        <p className="mt-2 text-sm text-slate-600">
+          Đăng nhập bằng tài khoản ứng viên để nộp hồ sơ và lưu việc làm này.
+        </p>
+        <Link
+          to="/login"
+          className="mt-4 inline-block rounded-lg bg-indigo-600 px-5 py-2.5 font-medium text-white"
+        >
+          Đăng nhập để nộp hồ sơ
+        </Link>
+      </div>
+    );
+  }
+
+  if (!isCandidate) {
+    return (
+      <div className="mt-8 rounded-2xl border border-slate-200 p-5 text-sm text-slate-600">
+        Bạn đang đăng nhập bằng tài khoản công ty nên không thể nộp hồ sơ.
+        Hãy xem ứng viên của tin này ở trang quản lý tin.
+      </div>
+    );
+  }
+
+  return (
+    <div className="mt-8 rounded-2xl border border-slate-200 p-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h2 className="text-lg font-semibold">Nộp hồ sơ</h2>
+        <SaveJobButton jobId={job.id} />
+      </div>
+
+      {notice && (
+        <p className="mt-4 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
+          {notice}{" "}
+          <Link to="/candidate/applications" className="font-medium underline">
+            Xem hồ sơ của tôi
+          </Link>
+        </p>
+      )}
+      {errorMessage && (
+        <p className="mt-4 rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
+          {errorMessage}
+        </p>
+      )}
+
+      {appliedQuery.isLoading ? (
+        <p className="mt-4 text-sm text-slate-500">
+          Đang kiểm tra trạng thái ứng tuyển...
+        </p>
+      ) : hasApplied ? (
+        <p className="mt-4 text-sm text-slate-600">
+          Bạn đã nộp hồ sơ cho vị trí này.{" "}
+          <Link
+            to="/candidate/applications"
+            className="font-medium text-indigo-600"
+          >
+            Theo dõi trạng thái hồ sơ →
+          </Link>
+        </p>
+      ) : isExpired ? (
+        <p className="mt-4 rounded-lg bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          Tin này đã hết hạn nộp hồ sơ
+          {job.application_deadline
+            ? ` (hạn nộp ${formatDate(job.application_deadline)})`
+            : ""}
+          . Bạn vẫn có thể lưu việc để tham khảo, nhưng không thể nộp hồ
+          sơ nữa.
+        </p>
+      ) : (
+        <form
+          className="mt-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            setNotice("");
+            setErrorMessage("");
+            applyMutation.mutate();
+          }}
+        >
+          <div className="mb-4">
+            <CvManager compact />
+            {!hasCv && cvQuery.isError && (
+              <p className="mt-2 text-sm text-amber-700">
+                Bạn vẫn có thể nộp hồ sơ ngay, nhưng nên tải CV lên trước
+                khi nộp: CV đính kèm hồ sơ là bản tại thời điểm nộp, tải
+                lên sau sẽ không bổ sung được cho hồ sơ này.
+              </p>
+            )}
+          </div>
+          <label className="block text-sm font-medium">
+            Thư ứng tuyển (không bắt buộc)
+            <textarea
+              rows={5}
+              maxLength={5000}
+              value={coverLetter}
+              onChange={(event) => setCoverLetter(event.target.value)}
+              placeholder="Giới thiệu ngắn gọn vì sao bạn phù hợp với vị trí này..."
+              className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
+            />
+          </label>
+          <button
+            disabled={applyMutation.isPending}
+            className="mt-4 rounded-lg bg-indigo-600 px-6 py-3 font-medium text-white disabled:opacity-60"
+          >
+            {applyMutation.isPending ? "Đang nộp hồ sơ..." : "Nộp hồ sơ"}
+          </button>
+        </form>
+      )}
+    </div>
+  );
+}
 
 export default function JobDetailPage() {
   const { id } = useParams();
@@ -64,9 +242,12 @@ export default function JobDetailPage() {
             {job.company.name} · {job.location}
           </p>
         </div>
-        <span className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-700">
-          {formatSalary(job)}
-        </span>
+        <div className="flex flex-col items-end gap-2">
+          <span className="rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-700">
+            {formatSalary(job)}
+          </span>
+          <SaveJobButton jobId={job.id} />
+        </div>
       </div>
 
       <dl className="mt-6 grid gap-4 rounded-2xl bg-slate-50 p-5 text-sm sm:grid-cols-2 lg:grid-cols-4">
@@ -121,10 +302,7 @@ export default function JobDetailPage() {
         ))}
       </div>
 
-      <div className="mt-8 rounded-2xl border border-dashed border-slate-300 p-5 text-sm text-slate-600">
-        Tính năng nộp hồ sơ và lưu việc sẽ có ở giai đoạn tiếp theo của
-        project (Tuần 3).
-      </div>
+      <ApplySection job={job} />
     </article>
   );
 }

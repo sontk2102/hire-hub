@@ -22,6 +22,7 @@ from app.db.base import Base
 from app.models.user import utcnow
 
 if TYPE_CHECKING:
+    from app.models.application import Application, SavedJob
     from app.models.profile import Company
 
 
@@ -138,4 +139,10 @@ class Job(Base):
     company: Mapped["Company"] = relationship(back_populates="jobs")
     skills: Mapped[list[Skill]] = relationship(
         secondary=job_skills, back_populates="jobs", order_by="Skill.name"
+    )
+    applications: Mapped[list["Application"]] = relationship(
+        back_populates="job", cascade="all, delete-orphan"
+    )
+    saved_by: Mapped[list["SavedJob"]] = relationship(
+        back_populates="job", cascade="all, delete-orphan"
     )

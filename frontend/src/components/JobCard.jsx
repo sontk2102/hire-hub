@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import SaveJobButton from "./SaveJobButton";
 
 export const JOB_TYPE_LABELS = {
   full_time: "Toàn thời gian",
@@ -89,6 +90,9 @@ export default function JobCard({ job }) {
           {job.application_deadline &&
             ` · Hạn nộp ${formatDate(job.application_deadline)}`}
         </span>
+      </div>
+      <div className="mt-4 flex justify-end">
+        <SaveJobButton jobId={job.id} />
       </div>
     </article>
   );

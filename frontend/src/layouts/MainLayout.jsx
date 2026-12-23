@@ -24,12 +24,36 @@ export default function MainLayout() {
             {user ? (
               <>
                 {user.role === "company" && (
-                  <Link
-                    to="/company/jobs"
-                    className="hover:text-indigo-600"
-                  >
-                    Tin của tôi
-                  </Link>
+                  <>
+                    <Link
+                      to="/company/dashboard"
+                      className="hover:text-indigo-600"
+                    >
+                      Dashboard
+                    </Link>
+                    <Link
+                      to="/company/jobs"
+                      className="hover:text-indigo-600"
+                    >
+                      Tin của tôi
+                    </Link>
+                  </>
+                )}
+                {user.role === "candidate" && (
+                  <>
+                    <Link
+                      to="/candidate/applications"
+                      className="hover:text-indigo-600"
+                    >
+                      Hồ sơ ứng tuyển
+                    </Link>
+                    <Link
+                      to="/candidate/saved-jobs"
+                      className="hover:text-indigo-600"
+                    >
+                      Việc đã lưu
+                    </Link>
+                  </>
                 )}
                 <Link to="/profile" className="hover:text-indigo-600">
                   Hồ sơ

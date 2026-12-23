@@ -1,17 +1,32 @@
+import { Suspense, lazy } from "react";
 import { Route, Routes } from "react-router-dom";
 import MainLayout from "./layouts/MainLayout";
-import HomePage from "./pages/HomePage";
-import CompanyJobFormPage from "./pages/CompanyJobFormPage";
-import CompanyJobsPage from "./pages/CompanyJobsPage";
-import JobDetailPage from "./pages/JobDetailPage";
-import JobsPage from "./pages/JobsPage";
-import LoginPage from "./pages/LoginPage";
-import ProfilePage from "./pages/ProfilePage";
-import RegisterPage from "./pages/RegisterPage";
 import ProtectedRoute from "./routes/ProtectedRoute";
+const CandidateApplicationsPage = lazy(() => import("./pages/CandidateApplicationsPage"));
+const CompanyApplicationDetailPage = lazy(() => import("./pages/CompanyApplicationDetailPage"));
+const CompanyApplicantsPage = lazy(() => import("./pages/CompanyApplicantsPage"));
+const CompanyDashboardPage = lazy(() => import("./pages/CompanyDashboardPage"));
+const CompanyJobFormPage = lazy(() => import("./pages/CompanyJobFormPage"));
+const CompanyJobsPage = lazy(() => import("./pages/CompanyJobsPage"));
+const HomePage = lazy(() => import("./pages/HomePage"));
+const JobDetailPage = lazy(() => import("./pages/JobDetailPage"));
+const JobsPage = lazy(() => import("./pages/JobsPage"));
+const LoginPage = lazy(() => import("./pages/LoginPage"));
+const ProfilePage = lazy(() => import("./pages/ProfilePage"));
+const RegisterPage = lazy(() => import("./pages/RegisterPage"));
+const SavedJobsPage = lazy(() => import("./pages/SavedJobsPage"));
+
+function candidatePage(element) {
+  return <ProtectedRoute role="candidate">{element}</ProtectedRoute>;
+}
+
+function companyPage(element) {
+  return <ProtectedRoute role="company">{element}</ProtectedRoute>;
+}
 
 export default function App() {
   return (
+    <Suspense fallback={<p className="text-slate-500">Đang tải...</p>}>
     <Routes>
       <Route element={<MainLayout />}>
         <Route index element={<HomePage />} />
@@ -28,31 +43,39 @@ export default function App() {
           }
         />
         <Route
+          path="candidate/applications"
+          element={candidatePage(<CandidateApplicationsPage />)}
+        />
+        <Route
+          path="candidate/saved-jobs"
+          element={candidatePage(<SavedJobsPage />)}
+        />
+        <Route
+          path="company/dashboard"
+          element={companyPage(<CompanyDashboardPage />)}
+        />
+        <Route
           path="company/jobs"
-          element={
-            <ProtectedRoute role="company">
-              <CompanyJobsPage />
-            </ProtectedRoute>
-          }
+          element={companyPage(<CompanyJobsPage />)}
         />
         <Route
           path="company/jobs/new"
-          element={
-            <ProtectedRoute role="company">
-              <CompanyJobFormPage />
-            </ProtectedRoute>
-          }
+          element={companyPage(<CompanyJobFormPage />)}
         />
         <Route
           path="company/jobs/:id/edit"
-          element={
-            <ProtectedRoute role="company">
-              <CompanyJobFormPage />
-            </ProtectedRoute>
-          }
+          element={companyPage(<CompanyJobFormPage />)}
         />
-        {/* TODO: /candidate/*, /company/dashboard */}
+        <Route
+          path="company/jobs/:id/applications"
+          element={companyPage(<CompanyApplicantsPage />)}
+        />
+        <Route
+          path="company/applications/:id"
+          element={companyPage(<CompanyApplicationDetailPage />)}
+        />
       </Route>
     </Routes>
+    </Suspense>
   );
 }

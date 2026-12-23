@@ -134,13 +134,19 @@ Nguyên tắc: route chỉ nhận request/trả response; logic nghiệp vụ n�
 | job_id | FK jobs, index | |
 | candidate_id | FK users, index | |
 | cover_letter | text nullable | |
-| resume_url | varchar | CV nộp cho job này |
-| status | enum: submitted, reviewing, interview, offered, rejected | |
+| status | enum: pending, reviewing, interview, offer, rejected | state machine ở service: pending→reviewing→interview→offer, rejected từ mọi trạng thái chưa kết thúc, offer/rejected là cuối, chuyển sai 409 |
+| cv_filename, cv_content_type, cv_size_bytes, cv_sha256, cv_data, cv_snapshotted_at | nullable (migration 0005) | snapshot CV tại thời điểm nộp; nộp khi chưa có CV thì để trống vĩnh viễn |
 | created_at, updated_at | timestamptz | |
 | | unique (job_id, candidate_id) | chống nộp trùng ở tầng DB |
 
 ### saved_jobs
 - candidate_id FK, job_id FK, created_at; PK ghép (candidate_id, job_id).
+
+### candidate_cvs (CV hiện hành của ứng viên, Tuần 3)
+- id PK, candidate_id FK users unique, filename, content_type, size_bytes, data (BYTEA), uploaded_at.
+- Lưu bytes trong PostgreSQL vì filesystem Render free là ephemeral; giới hạn PDF 2 MB ở API.
+  Production nên chuyển sang object storage (S3/Cloudinary) và chỉ giữ object key + metadata.
+- Đây là CV hiện hành; mỗi lần nộp hồ sơ, CV được snapshot vào `applications` (migration `0005`) nên thay/xóa CV hiện hành không ảnh hưởng hồ sơ đã nộp.
 
 ### refresh_tokens (nếu làm refresh rotation)
 - id PK, user_id FK, token_hash unique, expires_at, revoked_at nullable, created_at.
@@ -168,16 +174,21 @@ Index cần có: `jobs(status, created_at)`, `jobs(location)`, `applications(job
 - `GET /api/skills`
 
 ### Applications
-- `POST /api/jobs/{id}/applications` — candidate nộp hồ sơ (multipart: cover_letter + file CV)
-- `GET /api/candidate/applications` — hồ sơ của mình
-- `GET /api/company/jobs/{id}/applications` — ứng viên của một tin
-- `PATCH /api/applications/{id}/status` — company cập nhật trạng thái
+- `POST /api/jobs/{id}/applications` — candidate nộp hồ sơ (JSON `cover_letter` tùy chọn; snapshot CV hiện hành vào hồ sơ), nộp trùng/hết hạn nộp 409 (ngày hạn chót UTC vẫn nộp được), tin draft/closed 404
+- `GET /api/candidate/applications` — hồ sơ của mình (lọc status, phân trang); `DELETE /api/candidate/applications/{id}` rút hồ sơ khi còn pending
+- `GET /api/company/jobs/{id}/applications` — ứng viên của một tin (chỉ chủ tin)
+- `GET /api/company/applications/{id}` — chi tiết hồ sơ (chỉ chủ tin)
+- `PATCH /api/applications/{id}/status` — company cập nhật trạng thái theo state machine, chuyển không hợp lệ 409, gửi lại trạng thái hiện tại 200 idempotent (alias `/api/company/applications/{id}/status`)
+- `GET /api/candidate/applied-job-ids` — job đã nộp, để UI hiện trạng thái
 
 ### Profile / saved jobs / dashboard
 - `GET|PATCH /api/candidate/profile`
 - `GET|PATCH /api/company/profile`
-- `POST /api/jobs/{id}/save`, `DELETE /api/jobs/{id}/save`, `GET /api/candidate/saved-jobs`
-- `GET /api/company/dashboard` — tổng tin, tổng hồ sơ, hồ sơ theo trạng thái
+- `POST /api/jobs/{id}/save`, `DELETE /api/jobs/{id}/save` (idempotent), `GET /api/candidate/saved-jobs`, `GET /api/candidate/saved-job-ids`
+- `POST`/`PUT|GET|DELETE /api/candidate/cv`, `GET /api/candidate/cv/download` — CV PDF tối đa 2 MB lưu trong PostgreSQL, validate cấu trúc thật bằng pypdf (chặn file giả/truncated, PDF mã hóa, JavaScript/embedded file)
+- `GET /api/company/applications/{id}/cv` — chủ tin tải bản CV snapshot đính kèm hồ sơ lúc nộp (hồ sơ nộp khi chưa có CV → 404)
+- `GET /api/company/dashboard` — tổng tin theo trạng thái, tổng hồ sơ theo trạng thái, hồ sơ gần đây
+- `GET /api/candidate/dashboard` — tổng hồ sơ theo trạng thái, việc đã lưu, tình trạng CV
 
 Quy ước lỗi: trả HTTP status đúng (400/401/403/404/409 khi nộp trùng) kèm body `{ "detail": "..." }` nhất quán. Danh sách luôn trả `{ items, total, page, page_size }`.
 
@@ -194,13 +205,13 @@ Mỗi trang phải có đủ 4 trạng thái: loading (skeleton), empty, error, 
 
 ## 7. Roadmap 4 tuần
 
-### Tuần 1 — Nền móng + Auth
-- [ ] Khởi tạo monorepo, Docker Compose chạy PostgreSQL
-- [ ] FastAPI skeleton, config từ .env, kết nối DB, Alembic migration đầu tiên
-- [ ] Models users/candidate_profiles/companies
-- [ ] Register/login/refresh/logout/me + hash mật khẩu + phân quyền theo role
-- [ ] React skeleton: router, layout, trang login/register, ProtectedRoute
-- **Done khi:** đăng ký 2 role, đăng nhập, reload trang vẫn giữ phiên.
+### Tuần 1 — Nền móng + Auth ✅ (đã xong, trừ refresh token)
+- [x] Khởi tạo monorepo, Docker Compose chạy PostgreSQL
+- [x] FastAPI skeleton, config từ .env, kết nối DB, Alembic migration đầu tiên
+- [x] Models users/candidate_profiles/companies
+- [x] Register/login/me + hash mật khẩu Argon2 + phân quyền theo role (refresh/logout: chưa làm, access token lưu localStorage — hướng phát triển)
+- [x] React skeleton: router, layout, trang login/register, ProtectedRoute
+- **Done khi:** đăng ký 2 role, đăng nhập, reload trang vẫn giữ phiên. → Đã đạt.
 
 ### Tuần 2 — Jobs ✅ (đã xong)
 - [x] Models jobs/skills/job_skills + seed skills và job mẫu (13 skills, 5 job published, idempotent)
@@ -208,21 +219,22 @@ Mỗi trang phải có đủ 4 trạng thái: loading (skeleton), empty, error, 
 - [x] API list job: search, filter, sort, pagination
 - [x] UI danh sách + chi tiết job, filter đồng bộ URL
 - [x] UI company tạo/sửa/đóng tin (kèm xóa, danh sách tin của mình, trang chủ hiện job mới nhất)
-- **Done khi:** company đăng tin, candidate tìm thấy tin bằng bộ lọc. → Đã kiểm chứng bằng 19 backend test (7 test jobs) + frontend build.
+- **Done khi:** company đăng tin, candidate tìm thấy tin bằng bộ lọc. → Đã kiểm chứng bằng backend test (7 test jobs) + frontend build.
 
-### Tuần 3 — Applications
-- [ ] Model applications/saved_jobs + unique chống nộp trùng
-- [ ] Upload CV: chỉ nhận PDF, giới hạn dung lượng, lưu local khi dev / object storage khi deploy
-- [ ] Candidate nộp hồ sơ, xem trạng thái, lưu job
-- [ ] Company xem ứng viên, đổi trạng thái, dashboard thống kê
-- **Done khi:** chạy trọn luồng nộp → duyệt → phỏng vấn bằng tài khoản demo.
+### Tuần 3 — Applications ✅ (đã xong ở local, chờ review/push/deploy)
+- [x] Model applications/saved_jobs/candidate_cvs + unique chống nộp trùng, migration `0004` (đã test upgrade → downgrade 0003 → upgrade trên SQLite)
+- [x] Upload CV: chỉ nhận PDF thật (content-type + magic bytes + parse cấu trúc bằng pypdf, chặn mã hóa/JavaScript/embedded file), giới hạn 2 MB, lưu bytes trong PostgreSQL vì filesystem Render free ephemeral (production: object storage S3/Cloudinary)
+- [x] Snapshot CV vào từng hồ sơ khi nộp (migration `0005`, cột nullable, không backfill hồ sơ cũ); chặn nộp sau `application_deadline` (409, lưu việc hết hạn vẫn được); state machine trạng thái hồ sơ (chuyển sai 409)
+- [x] Candidate nộp hồ sơ kèm thư ứng tuyển, xem/rút hồ sơ, lưu/bỏ lưu job, trang hồ sơ ứng tuyển + việc đã lưu
+- [x] Company xem ứng viên + chi tiết hồ sơ, tải CV ứng viên, đổi trạng thái, dashboard thống kê; candidate dashboard tổng quan
+- **Done khi:** chạy trọn luồng nộp → duyệt → phỏng vấn bằng tài khoản demo. → Đã kiểm chứng bằng 11 test applications (tổng 30 backend test pass) + frontend build + migration `0005` upgrade/downgrade/upgrade trên SQLite; còn bước push GitHub và kiểm chứng trên Render sau auto-deploy (bản live hiện tại vẫn là Tuần 2).
 
-### Tuần 4 — Hoàn thiện portfolio
-- [ ] pytest cho auth, phân quyền, nộp trùng, filter job
-- [ ] Docker hóa frontend/backend, `docker compose up` chạy được từ máy sạch
+### Tuần 4 — Hoàn thiện portfolio (đang làm dở)
+- [x] pytest cho auth, phân quyền, nộp trùng, filter job, saved jobs, CV/snapshot, deadline, state machine, dashboard (30 test)
+- [x] Docker hóa frontend/backend, `docker compose up` chạy được từ máy sạch
 - [ ] GitHub Actions: test + build
-- [ ] Deploy + seed data + tài khoản demo
-- [ ] README: ảnh chụp, tính năng, kiến trúc, cách chạy, tài khoản demo, quyết định kỹ thuật
+- [x] Deploy Render + seed data + tài khoản demo (https://hirehub-98sl.onrender.com; cần deploy lại bản Tuần 3 sau khi push)
+- [ ] README: ảnh chụp màn hình (tính năng, cách chạy, tài khoản demo, quyết định kỹ thuật, hướng phát triển đã có)
 - **Done khi:** gửi link demo cho người lạ, họ tự dùng được không cần hướng dẫn.
 
 ## 8. Khởi tạo nhanh (ngày đầu tiên)
@@ -247,14 +259,14 @@ PostgreSQL chạy bằng Docker Compose, thông tin kết nối để trong `.en
 
 ## 9. Checklist README / portfolio
 
-- [ ] Link demo + tài khoản demo candidate/company
+- [x] Link demo + tài khoản demo candidate/company
 - [ ] Ảnh chụp 3-4 màn hình chính
 - [ ] Sơ đồ kiến trúc đơn giản (React → FastAPI → PostgreSQL)
-- [ ] Danh sách tính năng và stack
-- [ ] Cách chạy local bằng Docker Compose
-- [ ] Link Swagger docs (`/docs`)
-- [ ] Mục "Quyết định kỹ thuật": vì sao JWT + refresh cookie, vì sao unique constraint chống nộp trùng, cách phân trang/lọc
-- [ ] Mục "Hướng phát triển": full-text search, email thông báo, gợi ý job theo kỹ năng
+- [x] Danh sách tính năng và stack
+- [x] Cách chạy local bằng Docker Compose
+- [x] Link Swagger docs (`/docs`)
+- [x] Mục "Quyết định kỹ thuật": lưu CV trong PostgreSQL thay vì đĩa ephemeral, unique constraint chống nộp trùng, phân trang/lọc (JWT + refresh cookie chưa làm)
+- [x] Mục "Hướng phát triển": object storage cho CV, refresh cookie, full-text search, email thông báo, gợi ý job theo kỹ năng
 
 ## 10. Cách viết vào CV
 

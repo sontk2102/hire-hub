@@ -2,13 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { fetchProfile, updateProfile } from "../api/profile";
+import CvManager from "../components/CvManager";
 import { useAuth } from "../features/auth/AuthContext";
 
 const FIELDS = {
   candidate: [
     { name: "headline", label: "Tiêu đề nghề nghiệp", placeholder: "Fullstack Developer" },
     { name: "location", label: "Địa điểm", placeholder: "TP. Hồ Chí Minh" },
-    { name: "resume_url", label: "Link CV", placeholder: "https://..." },
+    { name: "resume_url", label: "Link CV online (tùy chọn)", placeholder: "https://..." },
     { name: "bio", label: "Giới thiệu", textarea: true },
   ],
   company: [
@@ -60,6 +61,7 @@ export default function ProfilePage() {
   if (isError) return <p className="text-red-600">Không tải được hồ sơ, hãy thử lại.</p>;
 
   return (
+    <div className="space-y-6">
     <form
       onSubmit={handleSubmit((values) => {
         setSaved(false);
@@ -105,5 +107,11 @@ export default function ProfilePage() {
         {mutation.isPending ? "Đang lưu..." : "Lưu hồ sơ"}
       </button>
     </form>
+    {user.role === "candidate" && (
+      <div className="mx-auto max-w-2xl">
+        <CvManager />
+      </div>
+    )}
+    </div>
   );
 }

@@ -36,6 +36,7 @@ export default function CompanyJobsPage() {
     queryClient.invalidateQueries({ queryKey: ["company-jobs"] });
     queryClient.invalidateQueries({ queryKey: ["jobs"] });
     queryClient.invalidateQueries({ queryKey: ["latest-jobs"] });
+    queryClient.invalidateQueries({ queryKey: ["company-dashboard"] });
   }
 
   const statusMutation = useMutation({
@@ -201,6 +202,12 @@ export default function CompanyJobsPage() {
                         Xem công khai
                       </Link>
                     )}
+                    <Link
+                      to={`/company/jobs/${job.id}/applications`}
+                      className="rounded-lg bg-indigo-50 px-3 py-2 font-medium text-indigo-700"
+                    >
+                      Ứng viên
+                    </Link>
                     <Link
                       to={`/company/jobs/${job.id}/edit`}
                       className="rounded-lg border border-slate-300 px-3 py-2 font-medium"

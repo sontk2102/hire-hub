@@ -8,6 +8,7 @@ from sqlalchemy.orm import Mapped, mapped_column, relationship
 from app.db.base import Base
 
 if TYPE_CHECKING:
+    from app.models.application import Application, SavedJob
     from app.models.profile import CandidateProfile, Company
 
 
@@ -43,4 +44,10 @@ class User(Base):
     )
     company: Mapped["Company | None"] = relationship(
         back_populates="owner", uselist=False, cascade="all, delete-orphan"
+    )
+    applications: Mapped[list["Application"]] = relationship(
+        back_populates="candidate", cascade="all, delete-orphan"
+    )
+    saved_jobs: Mapped[list["SavedJob"]] = relationship(
+        back_populates="candidate", cascade="all, delete-orphan"
     )

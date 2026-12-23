@@ -7,7 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api.routes import auth, health, jobs, profiles
+from app.api.routes import applications, auth, health, jobs, profiles
 from app.core.config import settings
 
 
@@ -38,6 +38,7 @@ app.include_router(health.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")
 app.include_router(profiles.router, prefix="/api")
 app.include_router(jobs.router, prefix="/api")
+app.include_router(applications.router, prefix="/api")
 
 # In the single-service deployment (see root Dockerfile) the built React
 # app is copied into backend/static and served by FastAPI itself, so the
