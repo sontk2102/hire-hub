@@ -27,7 +27,7 @@ export default function ProfilePage() {
   const [saved, setSaved] = useState(false);
   const fields = FIELDS[user.role];
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, refetch } = useQuery({
     queryKey: ["profile", user.role],
     queryFn: () => fetchProfile(user.role),
   });
@@ -58,7 +58,16 @@ export default function ProfilePage() {
   });
 
   if (isLoading) return <p>Đang tải hồ sơ...</p>;
-  if (isError) return <p className="text-red-600">Không tải được hồ sơ, hãy thử lại.</p>;
+  if (isError) {
+    return (
+      <p className="text-red-600">
+        Không tải được hồ sơ.{" "}
+        <button type="button" className="font-medium underline" onClick={() => refetch()}>
+          Thử lại
+        </button>
+      </p>
+    );
+  }
 
   return (
     <div className="space-y-6">
@@ -83,14 +92,30 @@ export default function ProfilePage() {
             <textarea
               rows={4}
               className="mt-1 w-full rounded-lg border px-3 py-2"
+              maxLength={5000}
               {...register(field.name)}
             />
           ) : (
             <input
               placeholder={field.placeholder}
+              maxLength={field.name.endsWith("_url") || field.name === "website" ? 2048 : 255}
               className="mt-1 w-full rounded-lg border px-3 py-2"
-              {...register(field.name)}
+              {...register(field.name, {
+                // Company name is NOT NULL in the DB; blank must be a
+                // field error here, not a generic save failure.
+                required:
+                  field.name === "name" ? "Tên công ty không được để trống" : false,
+                validate: (value) =>
+                  field.name !== "name" ||
+                  value.trim().length > 0 ||
+                  "Tên công ty không được để trống",
+              })}
             />
+          )}
+          {formState.errors[field.name] && (
+            <p className="mt-1 text-sm text-red-600">
+              {formState.errors[field.name].message}
+            </p>
           )}
         </div>
       ))}

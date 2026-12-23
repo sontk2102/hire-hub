@@ -22,6 +22,14 @@ services:
       SECRET_KEY: ${SECRET_KEY:-dev-only-change-me-use-a-long-random-secret}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       SEED_DEMO_DATA: ${SEED_DEMO_DATA:-false}
+      LOGIN_RATE_LIMIT_ATTEMPTS: ${LOGIN_RATE_LIMIT_ATTEMPTS:-20}
+      LOGIN_RATE_LIMIT_WINDOW_SECONDS: ${LOGIN_RATE_LIMIT_WINDOW_SECONDS:-300}
+      REGISTER_RATE_LIMIT_ATTEMPTS: ${REGISTER_RATE_LIMIT_ATTEMPTS:-20}
+      REGISTER_RATE_LIMIT_WINDOW_SECONDS: ${REGISTER_RATE_LIMIT_WINDOW_SECONDS:-3600}
+      APPLY_RATE_LIMIT_ATTEMPTS: ${APPLY_RATE_LIMIT_ATTEMPTS:-30}
+      APPLY_RATE_LIMIT_WINDOW_SECONDS: ${APPLY_RATE_LIMIT_WINDOW_SECONDS:-3600}
+      CV_UPLOAD_RATE_LIMIT_ATTEMPTS: ${CV_UPLOAD_RATE_LIMIT_ATTEMPTS:-20}
+      CV_UPLOAD_RATE_LIMIT_WINDOW_SECONDS: ${CV_UPLOAD_RATE_LIMIT_WINDOW_SECONDS:-3600}
     ports:
       - "8000:8000"
     depends_on:
@@ -32,7 +40,10 @@ services:
     build:
       context: ./frontend
       args:
-        VITE_API_URL: ${VITE_API_URL:-http://localhost:8000/api}
+        # Relative /api: nginx in the frontend image proxies to the
+        # backend service, so the demo also works from other devices
+        # on the LAN (no baked-in localhost).
+        VITE_API_URL: ${VITE_API_URL:-/api}
     ports:
       - "5173:80"
     depends_on:

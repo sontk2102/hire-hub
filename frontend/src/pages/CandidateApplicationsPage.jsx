@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   apiErrorMessage,
@@ -49,6 +49,12 @@ export default function CandidateApplicationsPage() {
   const totalPages = applicationsQuery.data
     ? Math.max(1, Math.ceil(applicationsQuery.data.total / PAGE_SIZE))
     : 1;
+
+  // Clamp back to the last real page (hand-edited URL, or the last
+  // item of a page was just deleted/withdrawn/unsaved).
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
   const dashboard = dashboardQuery.data;
 
   return (

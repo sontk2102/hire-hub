@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   apiErrorMessage,
@@ -54,6 +54,12 @@ export default function CompanyApplicantsPage() {
   const totalPages = applicationsQuery.data
     ? Math.max(1, Math.ceil(applicationsQuery.data.total / PAGE_SIZE))
     : 1;
+
+  // Clamp back to the last real page (hand-edited URL, or the last
+  // item of a page was just deleted/withdrawn/unsaved).
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   return (
     <section>
@@ -112,8 +118,8 @@ export default function CompanyApplicantsPage() {
         {applicationsQuery.isError && (
           <div className="rounded-3xl bg-white p-8 text-center shadow-sm">
             <p className="text-red-600">
-              {applicationsQuery.error?.response?.status === 403
-                ? "Bạn không có quyền xem ứng viên của tin này."
+              {applicationsQuery.error?.response?.status === 404
+                ? "Không tìm thấy tin tuyển dụng này, hoặc tin không thuộc về công ty của bạn."
                 : "Không tải được danh sách ứng viên."}
             </p>
             <button

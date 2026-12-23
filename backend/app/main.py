@@ -4,7 +4,7 @@ from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import applications, auth, health, jobs, profiles
@@ -33,6 +33,79 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Reject oversized request bodies before routing/multipart parsing.
+# The CV upload is the only legitimately large body (2 MB file plus
+# multipart overhead); every other API payload is small JSON. This is
+# a pure ASGI middleware that counts bytes as they stream in, so
+# chunked bodies without a Content-Length header are capped too —
+# Starlette would otherwise spool an unbounded multipart upload to
+# disk before the route handler ever runs.
+MAX_CV_REQUEST_BYTES = 2 * 1024 * 1024 + 64 * 1024
+MAX_JSON_REQUEST_BYTES = 256 * 1024
+
+
+class BodySizeLimitMiddleware:
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if (
+            scope["type"] != "http"
+            or scope.get("method") not in {"POST", "PUT", "PATCH"}
+            or not scope.get("path", "").startswith("/api/")
+        ):
+            await self.app(scope, receive, send)
+            return
+        is_cv = scope["path"] == "/api/candidate/cv"
+        limit = MAX_CV_REQUEST_BYTES if is_cv else MAX_JSON_REQUEST_BYTES
+        detail = "CV must be at most 2 MB" if is_cv else "Request body too large"
+
+        # Fast path: honest Content-Length already over the limit.
+        headers = dict(scope.get("headers") or [])
+        declared = headers.get(b"content-length")
+        if declared is not None:
+            try:
+                if int(declared) > limit:
+                    await JSONResponse(
+                        status_code=413, content={"detail": detail}
+                    )(scope, receive, send)
+                    return
+            except ValueError:
+                pass
+
+        # Stream-count the body (covers chunked encoding), buffering
+        # at most `limit` bytes, then replay it to the application.
+        body = bytearray()
+        while True:
+            message = await receive()
+            if message["type"] == "http.disconnect":
+                return
+            if message["type"] != "http.request":
+                continue
+            body += message.get("body", b"")
+            if len(body) > limit:
+                await JSONResponse(
+                    status_code=413, content={"detail": detail}
+                )(scope, receive, send)
+                return
+            if not message.get("more_body"):
+                break
+
+        replayed = False
+
+        async def replay_receive():
+            nonlocal replayed
+            if not replayed:
+                replayed = True
+                return {"type": "http.request", "body": bytes(body)}
+            return await receive()
+
+        await self.app(scope, replay_receive, send)
+
+
+app.add_middleware(BodySizeLimitMiddleware)
+
 
 app.include_router(health.router, prefix="/api")
 app.include_router(auth.router, prefix="/api")

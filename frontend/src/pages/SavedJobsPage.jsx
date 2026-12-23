@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { fetchSavedJobs } from "../api/applications";
 import JobCard, { JOB_STATUS_LABELS, formatDate } from "../components/JobCard";
@@ -16,6 +16,12 @@ export default function SavedJobsPage() {
   const totalPages = savedQuery.data
     ? Math.max(1, Math.ceil(savedQuery.data.total / PAGE_SIZE))
     : 1;
+
+  // Clamp back to the last real page (hand-edited URL, or the last
+  // item of a page was just deleted/withdrawn/unsaved).
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   return (
     <section>

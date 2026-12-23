@@ -8,7 +8,11 @@ from app.db.base import Base
 from app import models  # noqa: F401  (imports models for autogenerate)
 
 config = context.config
-config.set_main_option("sqlalchemy.url", settings.database_url)
+# ConfigParser interpolation: a literal % in the URL (e.g. an
+# URL-encoded password %40) must be escaped as %%.
+config.set_main_option(
+    "sqlalchemy.url", settings.database_url.replace("%", "%%")
+)
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)

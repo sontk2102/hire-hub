@@ -7,6 +7,15 @@ class CandidateProfileUpdate(BaseModel):
     location: str | None = Field(default=None, max_length=255)
     resume_url: str | None = Field(default=None, max_length=2048)
 
+    @field_validator("resume_url")
+    @classmethod
+    def resume_url_must_be_http(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip().lower().startswith(
+            ("http://", "https://")
+        ):
+            raise ValueError("URL must start with http:// or https://")
+        return value
+
 
 class CandidateProfileResponse(BaseModel):
     model_config = ConfigDict(from_attributes=True)
@@ -25,6 +34,15 @@ class CompanyProfileUpdate(BaseModel):
     website: str | None = Field(default=None, max_length=2048)
     location: str | None = Field(default=None, max_length=255)
     logo_url: str | None = Field(default=None, max_length=2048)
+
+    @field_validator("website", "logo_url", check_fields=False)
+    @classmethod
+    def url_must_be_http(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip().lower().startswith(
+            ("http://", "https://")
+        ):
+            raise ValueError("URL must start with http:// or https://")
+        return value
 
     @field_validator("name")
     @classmethod

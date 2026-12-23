@@ -147,16 +147,18 @@ def test_patch_and_delete_only_owner(client):
     candidate = register_and_login(client, "candidate@example.com", "candidate")
     job = create_job(client, owner)
 
-    for headers in (other, candidate):
+    # Other company: 404 (ownership hidden, anti-enumeration).
+    # Candidate: 403 (wrong role).
+    for headers, expected in ((other, 404), (candidate, 403)):
         assert (
             client.patch(
                 f"/api/jobs/{job['id']}", headers=headers, json={"title": "Hacked"}
             ).status_code
-            == 403
+            == expected
         )
         assert (
             client.delete(f"/api/jobs/{job['id']}", headers=headers).status_code
-            == 403
+            == expected
         )
 
     updated = client.patch(
@@ -273,7 +275,7 @@ def test_company_jobs_includes_all_statuses_and_is_isolated(client):
     )
     assert (
         client.get(f"/api/company/jobs/{draft['id']}", headers=other).status_code
-        == 403
+        == 404
     )
     assert client.get("/api/company/jobs", headers=candidate).status_code == 403
     assert client.get("/api/company/jobs").status_code == 401

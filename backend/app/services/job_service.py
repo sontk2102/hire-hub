@@ -1,3 +1,4 @@
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -11,7 +12,7 @@ from app.models.job import (
 from app.models.profile import Company
 from app.models.user import User
 from app.schemas.job import JobCreate, JobUpdate
-from app.services.profile_service import get_or_create_company
+from app.services.profile_service import get_company, get_or_create_company
 
 
 class JobNotFoundError(Exception):
@@ -126,7 +127,12 @@ def list_company_jobs(
     page: int = 1,
     page_size: int = 10,
 ) -> tuple[list[Job], int]:
-    company = get_or_create_company(db, user)
+    # Read path: a company user without a profile yet simply has no
+    # jobs. Creating the profile is left to write paths (create_job,
+    # profile update) so GET never writes to the database.
+    company = get_company(db, user)
+    if company is None:
+        return [], 0
     query = _job_query().where(Job.company_id == company.id)
     if status is not None:
         query = query.where(Job.status == status)
@@ -154,7 +160,18 @@ def get_or_create_skills(db: Session, names: list[str]) -> list[Skill]:
         if skill is None:
             skill = Skill(name=name)
             db.add(skill)
-            db.flush()
+            try:
+                # Savepoint: a concurrent insert of the same skill
+                # (unique lower(name)) must not poison the outer
+                # transaction or 500 the whole job creation.
+                with db.begin_nested():
+                    db.flush()
+            except IntegrityError:
+                skill = db.scalar(
+                    select(Skill).where(func.lower(Skill.name) == name.lower())
+                )
+                if skill is None:  # pragma: no cover
+                    raise
             existing[name.lower()] = skill
         skills.append(skill)
     return skills
@@ -189,8 +206,8 @@ def get_owned_job(db: Session, user: User, job_id: int) -> Job:
     job = db.scalar(_job_query().where(Job.id == job_id))
     if job is None:
         raise JobNotFoundError(job_id)
-    company = get_or_create_company(db, user)
-    if job.company_id != company.id:
+    company = get_company(db, user)
+    if company is None or job.company_id != company.id:
         raise JobOwnershipError(job_id)
     return job
 

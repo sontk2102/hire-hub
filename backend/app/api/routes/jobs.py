@@ -30,9 +30,11 @@ def _raise_for_job_error(exc: Exception) -> None:
             status_code=status.HTTP_404_NOT_FOUND, detail="Job not found"
         ) from exc
     if isinstance(exc, JobOwnershipError):
+        # Same anti-enumeration rule as applications: another company's
+        # job looks exactly like a missing job (404). Wrong role is
+        # still 403 from require_role.
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You do not own this job",
+            status_code=status.HTTP_404_NOT_FOUND, detail="Job not found"
         ) from exc
     if isinstance(exc, JobValidationError):
         raise HTTPException(
@@ -50,7 +52,7 @@ def list_jobs(
     experience_level: ExperienceLevel | None = None,
     skill: str | None = None,
     salary_min: int | None = Query(default=None, ge=0),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=10000),
     page_size: int = Query(default=10, ge=1, le=100),
     db: Session = Depends(get_db),
 ):
@@ -78,7 +80,7 @@ def list_skills(db: Session = Depends(get_db)):
 @router.get("/company/jobs", response_model=JobListResponse)
 def list_my_jobs(
     status_filter: JobStatus | None = Query(default=None, alias="status"),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=10000),
     page_size: int = Query(default=10, ge=1, le=100),
     current_user: User = Depends(company_only),
     db: Session = Depends(get_db),

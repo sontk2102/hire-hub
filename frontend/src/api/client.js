@@ -14,4 +14,25 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+// Access tokens expire after 30 minutes and there is no refresh token
+// yet. A 401 from any endpoint other than login means the stored
+// token is dead: drop it, tell AuthContext to clear user + query
+// cache, and send the user back to login instead of leaving every
+// protected page showing a generic load error with a useless retry.
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const status = error?.response?.status;
+    const url = error?.config?.url ?? "";
+    if (status === 401 && !url.includes("/auth/login")) {
+      localStorage.removeItem("access_token");
+      window.dispatchEvent(new Event("hirehub:unauthorized"));
+      if (window.location.pathname !== "/login") {
+        window.location.assign("/login");
+      }
+    }
+    return Promise.reject(error);
+  },
+);
+
 export default api;

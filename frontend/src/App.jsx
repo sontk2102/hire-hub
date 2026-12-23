@@ -74,6 +74,17 @@ export default function App() {
           path="company/applications/:id"
           element={companyPage(<CompanyApplicationDetailPage />)}
         />
+        <Route
+          path="*"
+          element={
+            <section className="rounded-3xl bg-white p-8 text-center shadow-sm">
+              <h1 className="text-2xl font-bold">Không tìm thấy trang</h1>
+              <p className="mt-2 text-slate-600">
+                Đường dẫn này không tồn tại hoặc đã bị di chuyển.
+              </p>
+            </section>
+          }
+        />
       </Route>
     </Routes>
     </Suspense>

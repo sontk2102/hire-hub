@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.api.deps import get_current_user
+from app.core.rate_limit import login_rate_limit, register_rate_limit
 from app.core.security import create_access_token
 from app.db.session import get_db
 from app.models.user import User
@@ -16,7 +17,10 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.post(
-    "/register", response_model=UserResponse, status_code=status.HTTP_201_CREATED
+    "/register",
+    response_model=UserResponse,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(register_rate_limit)],
 )
 def register(data: RegisterRequest, db: Session = Depends(get_db)) -> User:
     try:
@@ -28,7 +32,11 @@ def register(data: RegisterRequest, db: Session = Depends(get_db)) -> User:
         )
 
 
-@router.post("/login", response_model=TokenResponse)
+@router.post(
+    "/login",
+    response_model=TokenResponse,
+    dependencies=[Depends(login_rate_limit)],
+)
 def login(data: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
     user = authenticate_user(db, data.email, data.password)
     if user is None:

@@ -18,7 +18,7 @@ from pathlib import PurePosixPath, PureWindowsPath
 from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, defer, joinedload
 
@@ -42,7 +42,7 @@ from app.schemas.application import (
 )
 from app.schemas.job import JobResponse
 from app.services.job_service import get_owned_job
-from app.services.profile_service import get_or_create_company
+from app.services.profile_service import get_company
 
 MAX_CV_SIZE_BYTES = 2 * 1024 * 1024  # 2 MB
 PDF_MAGIC = b"%PDF-"
@@ -233,6 +233,8 @@ def apply_to_job(
     created = db.scalar(
         _application_query().where(Application.id == application.id)
     )
+    if created is None:  # withdrawn/deleted in the instant after commit
+        raise ApplicationNotFoundError(application.id)
     return _responses(db, [created])[0]
 
 
@@ -261,7 +263,24 @@ def withdraw_application(db: Session, user: User, application_id: int) -> None:
         raise ApplicationStateError(
             "Only a pending application can be withdrawn"
         )
-    db.delete(application)
+    # Conditional delete: if the company moved the application out of
+    # "pending" between our read and this delete, rowcount is 0 and we
+    # must not delete a reviewing/interview application.
+    result = db.execute(
+        delete(Application).where(
+            Application.id == application_id,
+            Application.candidate_id == user.id,
+            Application.status == ApplicationStatus.PENDING,
+        )
+    )
+    if result.rowcount == 0:
+        db.rollback()
+        current = db.get(Application, application_id)
+        if current is None:
+            raise ApplicationNotFoundError(application_id)
+        raise ApplicationStateError(
+            "Only a pending application can be withdrawn"
+        )
     db.commit()
 
 
@@ -290,8 +309,8 @@ def _get_company_application(
     )
     if application is None:
         raise ApplicationNotFoundError(application_id)
-    company = get_or_create_company(db, user)
-    if application.job.company_id != company.id:
+    company = get_company(db, user)
+    if company is None or application.job.company_id != company.id:
         raise ApplicationOwnershipError(application_id)
     return application
 
@@ -319,11 +338,36 @@ def update_application_status(
                 f"'{application.status.value}' to '{status.value}'; "
                 f"allowed next statuses: {allowed_text}"
             )
-        application.status = status
-        db.commit()
+        # Conditional update on the status we validated: if a
+        # concurrent request already moved (or the candidate withdrew)
+        # the application, rowcount is 0 instead of silently applying
+        # a transition that was never validated from the new state.
+        result = db.execute(
+            update(Application)
+            .where(
+                Application.id == application_id,
+                Application.status == application.status,
+            )
+            .values(status=status, updated_at=utcnow())
+        )
+        if result.rowcount == 0:
+            db.rollback()
+            current = db.get(Application, application_id)
+            if current is None:
+                raise ApplicationNotFoundError(application_id)
+            if current.status != status:
+                raise ApplicationStateError(
+                    "Application status changed concurrently; "
+                    "reload and try again"
+                )
+            # Another request already set exactly this status: idempotent.
+        else:
+            db.commit()
     refreshed = db.scalar(
         _application_query().where(Application.id == application_id)
     )
+    if refreshed is None:
+        raise ApplicationNotFoundError(application_id)
     return _responses(db, [refreshed])[0]
 
 
@@ -367,12 +411,18 @@ def save_job(
                 SavedJob.candidate_id == user.id, SavedJob.job_id == job.id
             )
         )
+        if existing is None:
+            # The job was deleted between the failed insert and the
+            # re-read; report it exactly like a missing job.
+            raise ApplicationNotFoundError(job_id)
         return _saved_job_response(existing), False
     created = db.scalar(
         _saved_job_query().where(
             SavedJob.candidate_id == user.id, SavedJob.job_id == job.id
         )
     )
+    if created is None:  # unsaved/deleted in the instant after commit
+        raise ApplicationNotFoundError(job_id)
     return _saved_job_response(created), True
 
 
@@ -427,7 +477,7 @@ def list_saved_jobs(
 
 def _sanitize_filename(filename: str | None) -> str:
     name = PureWindowsPath(PurePosixPath(filename or "cv.pdf").name).name
-    name = re.sub(r"[\x00-\x1f\x7f]", "", name).strip() or "cv.pdf"
+    name = re.sub(r"[\x00-\x1f\x7f\"\\;]", "", name).strip() or "cv.pdf"
     if not name.lower().endswith(".pdf"):
         name = f"{name}.pdf"
     if len(name) > 255:
@@ -440,7 +490,18 @@ def _sanitize_filename(filename: str | None) -> str:
 # and embedded files have no place in a CV, and encrypted PDFs cannot
 # be inspected (or reliably read by the company).
 _FORBIDDEN_PDF_KEYS = frozenset(
-    {"/JavaScript", "/JS", "/EmbeddedFile", "/EmbeddedFiles", "/Encrypt"}
+    {
+        "/JavaScript",
+        "/JS",
+        "/EmbeddedFile",
+        "/EmbeddedFiles",
+        "/Encrypt",
+        "/Launch",
+        "/SubmitForm",
+        "/XFA",
+        "/RichMedia",
+        "/AA",
+    }
 )
 
 
@@ -550,7 +611,24 @@ def upload_cv(
     cv.size_bytes = len(data)
     cv.data = data
     cv.uploaded_at = utcnow()
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError:
+        # Two concurrent first uploads: unique candidate_id let one
+        # insert win. Replace that row with this upload instead of 500.
+        db.rollback()
+        cv = db.scalar(
+            select(CandidateCv).where(CandidateCv.candidate_id == user.id)
+        )
+        if cv is None:  # pragma: no cover - winner must exist
+            raise
+        created = False
+        cv.filename = safe_name
+        cv.content_type = "application/pdf"
+        cv.size_bytes = len(data)
+        cv.data = data
+        cv.uploaded_at = utcnow()
+        db.commit()
     db.refresh(cv, attribute_names=["filename", "content_type", "size_bytes", "uploaded_at"])
     return CvMetadataResponse.model_validate(cv), created
 
@@ -627,7 +705,19 @@ def _counts_by_status(db: Session, query, enum_cls) -> dict[str, int]:
 
 
 def company_dashboard(db: Session, user: User) -> CompanyDashboardResponse:
-    company = get_or_create_company(db, user)
+    # Read path: no profile yet means an all-zero dashboard, not a
+    # surprise INSERT from a GET request.
+    company = get_company(db, user)
+    if company is None:
+        return CompanyDashboardResponse(
+            total_jobs=0,
+            jobs_by_status={member.value: 0 for member in JobStatus},
+            total_applications=0,
+            applications_by_status={
+                member.value: 0 for member in ApplicationStatus
+            },
+            recent_applications=[],
+        )
     jobs_by_status = _counts_by_status(
         db,
         select(Job.status, func.count(Job.id))

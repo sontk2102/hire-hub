@@ -25,8 +25,13 @@ export default function SaveJobButton({ jobId, className = "" }) {
       queryClient.invalidateQueries({ queryKey: ["saved-jobs"] });
       queryClient.invalidateQueries({ queryKey: ["candidate-dashboard"] });
     },
+    onMutate: () => setErrorMessage(""),
     onError: () =>
-      setErrorMessage("Không lưu được việc, hãy thử lại."),
+      setErrorMessage(
+        isSaved
+          ? "Không bỏ lưu được việc, hãy thử lại."
+          : "Không lưu được việc, hãy thử lại.",
+      ),
   });
 
   if (!user) {
@@ -45,7 +50,9 @@ export default function SaveJobButton({ jobId, className = "" }) {
     <span className="inline-flex flex-col items-start gap-1">
     <button
       type="button"
-      disabled={mutation.isPending || savedIdsQuery.isLoading}
+      disabled={
+        mutation.isPending || savedIdsQuery.isLoading || savedIdsQuery.isError
+      }
       onClick={() => mutation.mutate()}
       aria-pressed={isSaved}
       className={`rounded-lg border px-3 py-2 text-sm font-medium disabled:opacity-60 ${
@@ -60,6 +67,18 @@ export default function SaveJobButton({ jobId, className = "" }) {
           ? "♥ Đã lưu"
           : "♡ Lưu việc"}
     </button>
+    {savedIdsQuery.isError && (
+      <span role="alert" className="text-xs text-red-600">
+        Không kiểm tra được trạng thái lưu việc.{" "}
+        <button
+          type="button"
+          className="font-medium underline"
+          onClick={() => savedIdsQuery.refetch()}
+        >
+          Thử lại
+        </button>
+      </span>
+    )}
     {errorMessage && (
       <span role="alert" className="text-xs text-red-600">
         {errorMessage}

@@ -80,6 +80,15 @@ export default function JobsPage() {
   const totalPages = jobsQuery.data
     ? Math.max(1, Math.ceil(jobsQuery.data.total / PAGE_SIZE))
     : 1;
+
+  useEffect(() => {
+    if (jobsQuery.data && page > totalPages) {
+      const next = new URLSearchParams(searchParams);
+      if (totalPages <= 1) next.delete("page");
+      else next.set("page", String(totalPages));
+      setSearchParams(next, { replace: true });
+    }
+  }, [jobsQuery.data, page, totalPages, searchParams, setSearchParams]);
   const hasActiveFilters = FILTER_KEYS.some((key) => activeFilters[key]);
 
   return (

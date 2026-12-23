@@ -10,9 +10,11 @@ from fastapi import (
     UploadFile,
     status,
 )
+from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.orm import Session
 
 from app.api.deps import require_role
+from app.core.rate_limit import apply_rate_limit, cv_upload_rate_limit
 from app.db.session import get_db
 from app.models.application import ApplicationStatus
 from app.models.user import User, UserRole
@@ -53,9 +55,11 @@ def _raise_for_error(exc: Exception) -> None:
             status_code=status.HTTP_404_NOT_FOUND, detail="Not found"
         ) from exc
     if isinstance(exc, (ApplicationOwnershipError, JobOwnershipError)):
+        # Non-owner access looks exactly like a missing resource, so
+        # sequential ids cannot be enumerated. (Wrong *role* is still
+        # 403 from require_role; only ownership is hidden as 404.)
         raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="You do not have access to this resource",
+            status_code=status.HTTP_404_NOT_FOUND, detail="Not found"
         ) from exc
     if isinstance(exc, DuplicateApplicationError):
         raise HTTPException(
@@ -114,6 +118,7 @@ def apply_to_job(
     current_user: User = Depends(candidate_only),
     db: Session = Depends(get_db),
 ):
+    apply_rate_limit(current_user.id)
     try:
         return application_service.apply_to_job(db, current_user, job_id, data)
     except (
@@ -131,7 +136,7 @@ def list_my_applications(
     status_filter: ApplicationStatus | None = Query(
         default=None, alias="status"
     ),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=10000),
     page_size: int = Query(default=10, ge=1, le=100),
     current_user: User = Depends(candidate_only),
     db: Session = Depends(get_db),
@@ -179,7 +184,7 @@ def list_job_applications(
     status_filter: ApplicationStatus | None = Query(
         default=None, alias="status"
     ),
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=10000),
     page_size: int = Query(default=10, ge=1, le=100),
     current_user: User = Depends(company_only),
     db: Session = Depends(get_db),
@@ -293,7 +298,7 @@ def list_applied_job_ids(
 
 @router.get("/candidate/saved-jobs", response_model=SavedJobListResponse)
 def list_saved_jobs(
-    page: int = Query(default=1, ge=1),
+    page: int = Query(default=1, ge=1, le=10000),
     page_size: int = Query(default=10, ge=1, le=100),
     current_user: User = Depends(candidate_only),
     db: Session = Depends(get_db),
@@ -317,6 +322,7 @@ async def upload_cv(
     current_user: User = Depends(candidate_only),
     db: Session = Depends(get_db),
 ):
+    cv_upload_rate_limit(current_user.id)
     # Read in chunks and stop just past the limit instead of loading an
     # arbitrarily large upload into memory first.
     chunks: list[bytes] = []
@@ -332,7 +338,11 @@ async def upload_cv(
             )
         chunks.append(chunk)
     try:
-        metadata, created = application_service.upload_cv(
+        # PDF parsing + DB commit are synchronous CPU/IO work; keep
+        # them off the event loop so one upload cannot stall every
+        # other request on this single-instance deployment.
+        metadata, created = await run_in_threadpool(
+            application_service.upload_cv,
             db,
             current_user,
             filename=file.filename,

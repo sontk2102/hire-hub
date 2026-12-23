@@ -1,7 +1,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useState } from "react";
 import { useForm } from "react-hook-form";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { z } from "zod";
 import { useAuth } from "../features/auth/AuthContext";
 
@@ -13,6 +13,7 @@ const schema = z.object({
 export default function LoginPage() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const [serverError, setServerError] = useState("");
   const {
     register,
@@ -31,9 +32,21 @@ export default function LoginPage() {
     setServerError("");
     try {
       await login(email, password);
-      navigate("/");
-    } catch {
-      setServerError("Email hoặc mật khẩu không đúng.");
+      navigate(location.state?.from?.pathname ?? "/", { replace: true });
+    } catch (error) {
+      const status = error?.response?.status;
+      if (status === 429) {
+        const retryAfter = error?.response?.headers?.["retry-after"];
+        setServerError(
+          retryAfter
+            ? `Quá nhiều lần thử đăng nhập, hãy thử lại sau ${retryAfter} giây.`
+            : "Quá nhiều lần thử đăng nhập, hãy thử lại sau ít phút.",
+        );
+      } else if (status === 401) {
+        setServerError("Email hoặc mật khẩu không đúng.");
+      } else {
+        setServerError("Không kết nối được tới máy chủ, hãy thử lại.");
+      }
     }
   }
 

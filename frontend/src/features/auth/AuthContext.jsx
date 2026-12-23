@@ -1,9 +1,11 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useEffect, useState } from "react";
 import { fetchCurrentUser, login as loginRequest } from "../../api/auth";
 
 const AuthContext = createContext(null);
 
 export function AuthProvider({ children }) {
+  const queryClient = useQueryClient();
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
 
@@ -14,11 +16,32 @@ export function AuthProvider({ children }) {
     }
     fetchCurrentUser()
       .then(setUser)
-      .catch(() => localStorage.removeItem("access_token"))
+      .catch((error) => {
+        // Only a real 401 kills the stored token; a network blip or
+        // 500 at startup must not log the user out permanently.
+        if (error?.response?.status === 401) {
+          localStorage.removeItem("access_token");
+        }
+      })
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    function onUnauthorized() {
+      // Token expired mid-session (see api/client.js interceptor).
+      queryClient.clear();
+      setUser(null);
+    }
+    window.addEventListener("hirehub:unauthorized", onUnauthorized);
+    return () =>
+      window.removeEventListener("hirehub:unauthorized", onUnauthorized);
+  }, [queryClient]);
+
   async function login(email, password) {
+    // Private query keys do not include the user id, so cached data
+    // from a previous account on this browser must never render for
+    // the next one.
+    queryClient.clear();
     const { access_token } = await loginRequest({ email, password });
     localStorage.setItem("access_token", access_token);
     const currentUser = await fetchCurrentUser();
@@ -28,6 +51,7 @@ export function AuthProvider({ children }) {
 
   function logout() {
     localStorage.removeItem("access_token");
+    queryClient.clear();
     setUser(null);
   }
 

@@ -42,8 +42,8 @@ class JobCreate(BaseModel):
     location: str = Field(min_length=1, max_length=255)
     job_type: JobType
     experience_level: ExperienceLevel
-    salary_min: int | None = Field(default=None, ge=0)
-    salary_max: int | None = Field(default=None, ge=0)
+    salary_min: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    salary_max: int | None = Field(default=None, ge=0, le=2_147_483_647)
     status: JobStatus = JobStatus.DRAFT
     application_deadline: date | None = None
     skills: list[str] = Field(default_factory=list)
@@ -82,8 +82,8 @@ class JobUpdate(BaseModel):
     location: str | None = Field(default=None, max_length=255)
     job_type: JobType | None = None
     experience_level: ExperienceLevel | None = None
-    salary_min: int | None = Field(default=None, ge=0)
-    salary_max: int | None = Field(default=None, ge=0)
+    salary_min: int | None = Field(default=None, ge=0, le=2_147_483_647)
+    salary_max: int | None = Field(default=None, ge=0, le=2_147_483_647)
     status: JobStatus | None = None
     application_deadline: date | None = None
     skills: list[str] | None = None

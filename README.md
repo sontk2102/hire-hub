@@ -5,12 +5,14 @@ Nền tảng tuyển dụng Fullstack — project portfolio với **ReactJS + Py
 - Frontend: ReactJS, Vite, React Router, TanStack Query, Tailwind CSS, React Hook Form + Zod
 - Backend: FastAPI, SQLAlchemy, Alembic, Pydantic, JWT, hash mật khẩu Argon2
 - Database: PostgreSQL
-- Hạ tầng: Docker Compose
+- Hạ tầng: Docker Compose (local), Render (demo, một service duy nhất phục vụ cả frontend lẫn API), GitHub Actions CI (`.github/workflows/ci.yml`)
+- Demo live: https://hirehub-98sl.onrender.com — bản live hiện tại là Tuần 3 (commit `7c296c8`); các thay đổi Tuần 4 trong repo này (CI, rate limiting, hardening, sơ đồ kiến trúc) đang ở local, chưa push/deploy tại thời điểm cập nhật README này.
 
 ## Tính năng đã có
 
 - Đăng ký / đăng nhập / `GET /api/auth/me` với 2 vai trò `candidate` và `company`
-- Phân quyền theo role ở backend (`require_role`) và frontend (`ProtectedRoute`)
+- Rate limiting: `POST /api/auth/login` (mặc định 20 lần/5 phút/IP), `POST /api/auth/register` (20 lần/giờ/IP), nộp hồ sơ (30 lần/giờ/tài khoản) và upload CV (20 lần/giờ/tài khoản): vượt ngưỡng trả 429 kèm `Retry-After`, đếm riêng từng endpoint, chỉnh được qua biến môi trường (xem trade-off ở mục lưu ý bảo mật). Body request quá lớn bị chặn sớm bằng 413 (CV tối đa 2 MB + overhead multipart; JSON tối đa 256 KB)
+- Phân quyền theo role ở backend (`require_role`) và frontend (`ProtectedRoute`); truy cập tin/hồ sơ của người khác trả 404 giống hệt không tồn tại để không dò được ID (sai role vẫn trả 403)
 - Health check: `GET /api/health`, `GET /api/health/db`
 - Hồ sơ ứng viên/công ty: `GET|PATCH /api/candidate/profile`, `GET|PATCH /api/company/profile` (tự tạo profile khi đăng ký)
 - **Jobs (Tuần 2):** models `jobs`, `skills`, `job_skills` (quan hệ nhiều-nhiều), trạng thái `draft/published/closed`, validate khoảng lương
@@ -21,8 +23,36 @@ Nền tảng tuyển dụng Fullstack — project portfolio với **ReactJS + Py
 - **Saved jobs:** lưu/bỏ lưu việc (idempotent), trang việc đã lưu, nút lưu hiển thị đúng trạng thái ở danh sách + chi tiết
 - **Upload CV:** chỉ nhận PDF tối đa 2 MB (kiểm tra content-type, magic bytes `%PDF-` và cấu trúc PDF thật bằng `pypdf`: parse được, có ít nhất 1 trang, không mã hóa, không JavaScript/file đính kèm), thay/xóa/tải xuống; khi nộp hồ sơ, CV được **snapshot** (bytes + filename/content-type/size/sha256) vào chính hồ sơ đó — thay/xóa CV hiện hành hay tải CV lên sau khi nộp đều không làm thay đổi CV công ty tải được cho hồ sơ đã nộp
 - **Dashboard:** công ty xem tổng tin/hồ sơ theo trạng thái + hồ sơ gần đây; ứng viên xem tổng quan hồ sơ, việc đã lưu và tình trạng CV
-- Migration `0001`–`0005` (users, profiles, jobs/skills, applications/saved_jobs/candidate_cvs, snapshot CV trên applications); 30 API test bằng pytest
+- Migration `0001`–`0005` (users, profiles, jobs/skills, applications/saved_jobs/candidate_cvs, snapshot CV trên applications); 43 test backend bằng pytest (auth, phân quyền, jobs/filter, applications/state machine/deadline, saved jobs, CV/snapshot, dashboard, seed, rate limiting, hardening)
 - Seed demo khi `SEED_DEMO_DATA=true` (bật sẵn trên Render): tài khoản demo, 13 kỹ năng và 5 tin tuyển dụng mẫu; chạy lại không tạo trùng
+
+## Kiến trúc
+
+```mermaid
+flowchart LR
+    subgraph Browser["Trình duyệt"]
+        SPA["React SPA<br/>Vite · React Router · TanStack Query<br/>Tailwind CSS · React Hook Form + Zod"]
+    end
+
+    subgraph Render["Render — một web service duy nhất (Dockerfile ở gốc repo)"]
+        API["FastAPI<br/>routes → services → SQLAlchemy<br/>JWT + Argon2 · rate limiting"]
+        STATIC["File tĩnh của frontend<br/>(backend/static, phục vụ bởi FastAPI)"]
+    end
+
+    DB[("PostgreSQL<br/>users · profiles · jobs/skills<br/>applications (+ snapshot CV)<br/>saved_jobs · candidate_cvs (BYTEA)")]
+
+    SPA -->|"GET / (HTML/JS/CSS)"| STATIC
+    SPA -->|"REST /api/* (Bearer JWT)"| API
+    API -->|"SQLAlchemy + Alembic migration"| DB
+```
+
+Local dev chạy tách 3 service bằng Docker Compose (frontend đã build phục vụ
+bằng nginx :5173, nginx proxy `/api` sang backend :8000, PostgreSQL :5432);
+bản demo trên Render gộp
+frontend đã build vào cùng service FastAPI nên chỉ có một URL, không cần cấu
+hình CORS cho demo. CI (`.github/workflows/ci.yml`) chạy pytest backend +
+`npm ci && npm run build` frontend trên mỗi push/PR vào `main` — workflow chỉ
+thực sự chạy khi code được push lên GitHub.
 
 ## Cách chạy nhanh nhất: Docker Compose
 
@@ -36,6 +66,9 @@ docker compose up --build
 - Frontend: http://localhost:5173
 - API docs (Swagger): http://localhost:8000/docs
 - Backend tự chạy `alembic upgrade head` khi khởi động.
+- Muốn dùng 2 tài khoản demo ở local (nút điền sẵn trên trang đăng nhập):
+  đặt `SEED_DEMO_DATA=true` trong `.env` trước khi `docker compose up`
+  (mặc định tắt ở local, bật sẵn trên Render).
 
 Dừng: `docker compose down` (thêm `-v` nếu muốn xóa luôn dữ liệu PostgreSQL).
 
@@ -49,7 +82,7 @@ Chỉ chạy database bằng Docker, code chạy trên máy:
 docker compose up -d db
 ```
 
-### 2. Backend
+### 2. Backend (Python 3.12)
 
 ```bash
 cd backend
@@ -65,11 +98,11 @@ API tại http://localhost:8000, docs tại http://localhost:8000/docs.
 Mặc định backend kết nối `postgresql+psycopg://hirehub:hirehub@localhost:5432/hirehub`;
 đổi bằng biến môi trường `DATABASE_URL` hoặc file `backend/.env`.
 
-### 3. Frontend
+### 3. Frontend (Node 22; tối thiểu `^20.19.0 || >=22.12.0`)
 
 ```bash
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -160,16 +193,21 @@ cd backend
 pytest
 ```
 
-Test dùng SQLite in-memory nên không cần PostgreSQL đang chạy.
+Test dùng SQLite in-memory nên không cần PostgreSQL đang chạy (43 test).
+Frontend kiểm chứng bằng `cd frontend && npm ci && npm run build`.
+Cả hai bước này, cộng một job build Docker image, cũng là nội dung của GitHub Actions CI
+(`.github/workflows/ci.yml`, trigger push/PR vào `main`, Python 3.12 +
+Node 22); CI chỉ chạy sau khi push lên GitHub.
 
 ## Cấu trúc thư mục
 
 ```text
 hirehub/
+├── .github/workflows/ # CI: pytest backend + build frontend
 ├── frontend/          # ReactJS + Vite
 │   └── src/
 │       ├── api/       # client + hàm gọi API
-│       ├── features/  # auth (context), sau này: jobs, applications
+│       ├── features/  # auth (context)
 │       ├── layouts/   # MainLayout
 │       ├── pages/     # Home, Jobs, JobDetail, CompanyJobs/Dashboard/Applicants,
 │       │              # CandidateApplications, SavedJobs, Login, Register, Profile
@@ -178,7 +216,7 @@ hirehub/
 ├── backend/           # FastAPI
 │   ├── app/
 │   │   ├── api/       # routes + dependencies (phân quyền)
-│   │   ├── core/      # config, security (JWT, hash)
+│   │   ├── core/      # config, security (JWT, hash), rate_limit
 │   │   ├── db/        # engine, session, Base
 │   │   ├── models/    # SQLAlchemy models
 │   │   ├── schemas/   # Pydantic schemas
@@ -188,13 +226,16 @@ hirehub/
 └── docker-compose.yml
 ```
 
-## Bước tiếp theo (theo kế hoạch 4 tuần)
+## Trạng thái theo kế hoạch 4 tuần
 
-1. ~~Tuần 2: jobs/skills, CRUD tin, tìm kiếm/lọc/phân trang, UI danh sách + chi tiết + quản lý tin.~~ (đã xong)
-2. ~~Tuần 3: `applications`, `saved_jobs`; upload CV (PDF, giới hạn dung lượng); dashboard công ty + ứng viên.~~ (đã xong ở local, gồm snapshot CV theo hồ sơ, chặn nộp sau hạn, state machine trạng thái và validate PDF bằng pypdf; **chưa push/deploy** — bản live hiện tại vẫn là Tuần 2, xem mục API Tuần 3 ở trên)
-3. Tuần 4: GitHub Actions (test backend + build frontend), ảnh chụp màn hình cho README, kiểm chứng lại bản deploy sau khi đẩy code Tuần 3 lên GitHub (Render tự deploy lại).
+1. ~~Tuần 1: auth + hồ sơ candidate/company, phân quyền theo role.~~ (đã xong, đã deploy)
+2. ~~Tuần 2: jobs/skills, CRUD tin, tìm kiếm/lọc/phân trang, UI danh sách + chi tiết + quản lý tin.~~ (đã xong, đã deploy)
+3. ~~Tuần 3: `applications`, `saved_jobs`; upload CV (PDF, giới hạn dung lượng); dashboard công ty + ứng viên.~~ (đã xong gồm snapshot CV theo hồ sơ, chặn nộp sau hạn, state machine trạng thái và validate PDF bằng pypdf; **đã push GitHub commit `7c296c8` và deploy live trên Render**: https://hirehub-98sl.onrender.com)
+4. Tuần 4 (polish + hardening, đang ở local, chưa push/deploy): GitHub Actions CI (`.github/workflows/ci.yml` — chỉ chạy khi push lên GitHub), sơ đồ kiến trúc Mermaid, rate limiting login/register/apply/upload CV, chặn body quá lớn (413), chống dò ID bằng 404 cho tài nguyên của người khác, sửa race condition (upload CV/rút hồ sơ/đổi trạng thái đồng thời), GET dashboard không còn ghi DB, frontend xử lý 429/token hết hạn/đổi tài khoản không lóe dữ liệu cũ, trang 404. Còn lại: ảnh chụp màn hình cho README, push + kiểm chứng CI xanh và bản deploy Tuần 4 trên Render.
 
 > Lưu ý bảo mật: đổi `SECRET_KEY` và mật khẩu PostgreSQL trong `.env` trước khi deploy. Access token hiện lưu ở `localStorage` cho đơn giản; khi làm refresh token, hãy chuyển sang httpOnly cookie.
+>
+> Rate limiting login/register là bộ đếm sliding-window trong bộ nhớ tiến trình, khóa theo IP + endpoint, không thêm dependency. Trade-off: bộ đếm reset khi restart/redeploy và không chia sẻ giữa nhiều instance (scale ngang cần Redis hoặc giới hạn ở reverse proxy). Code chỉ dùng `request.client.host`, **không tin header `X-Forwarded-For`** (client tự giả được header này để né giới hạn); sau trusted proxy cần cấu hình uvicorn `--forwarded-allow-ips` thì IP thật mới hiện đúng — trước khi cấu hình, người dùng chung một IP proxy/NAT sẽ dùng chung một ngưỡng, vì vậy ngưỡng mặc định để khá thoáng (login 20 lần/5 phút, register 20 lần/giờ) và chỉnh được qua `LOGIN_RATE_LIMIT_*` / `REGISTER_RATE_LIMIT_*` (đặt attempts = 0 để tắt).
 
 ## Deploy demo lên Render (miễn phí)
 
@@ -208,7 +249,9 @@ nhất** cùng một PostgreSQL miễn phí của Render.
 4. Chờ build xong, mở URL dạng `https://hirehub-xxxx.onrender.com`.
 
 Bản demo hiện tại: https://hirehub-98sl.onrender.com (Swagger tại
-https://hirehub-98sl.onrender.com/docs).
+https://hirehub-98sl.onrender.com/docs). Đây là bản Tuần 3 (commit
+`7c296c8`); thay đổi Tuần 4 ở local (CI, rate limiting, hardening) chưa được
+push/deploy tại thời điểm cập nhật README này.
 
 Tài khoản demo (tự tạo khi deploy, mật khẩu chung `Demo1234!`):
 
@@ -224,9 +267,19 @@ Lưu ý gói free: web service ngủ sau 15 phút không có truy cập (lần m
 khoảng 1 phút), PostgreSQL free hết hạn sau 30 ngày. Đủ cho demo portfolio,
 chưa phải production.
 
+## Gợi ý bullet cho CV
+
+Số liệu dưới đây lấy từ code/test đã chạy thật (43 test backend pass,
+37 API operation theo OpenAPI, 5 migration Alembic `0001`–`0005`):
+
+- "Xây dựng HireHub — nền tảng tuyển dụng fullstack (React, FastAPI, PostgreSQL) với 2 vai trò candidate/company, phân quyền JWT + Argon2, rate limiting cho auth/nộp hồ sơ/upload CV, tìm kiếm/lọc/phân trang việc làm, nộp hồ sơ theo state machine trạng thái, lưu việc và dashboard cho cả hai phía."
+- "Thiết kế upload CV PDF (validate cấu trúc thật bằng pypdf, giới hạn 2 MB) lưu trong PostgreSQL do filesystem Render ephemeral, snapshot CV theo từng hồ sơ ứng tuyển để công ty luôn tải đúng bản đã nộp; chống nộp trùng bằng unique constraint ở tầng DB."
+- "Viết 43 test backend bằng pytest, đóng gói Docker Compose, deploy demo công khai trên Render kèm seed data/tài khoản demo; thiết lập workflow GitHub Actions chạy pytest + build frontend (chỉ ghi 'CI xanh' vào CV sau khi đã push và workflow chạy thành công trên GitHub)."
+
 ## Hướng phát triển
 
-- Chuyển CV sang object storage (S3/Cloudinary) + signed URL, snapshot CV theo từng lần nộp hồ sơ
+- Chuyển CV sang object storage (S3/Cloudinary) + signed URL (snapshot CV theo từng lần nộp hồ sơ đã làm ở Tuần 3)
 - Refresh token trong httpOnly cookie (hiện chỉ có access token ngắn hạn ở `localStorage`)
-- GitHub Actions chạy pytest + build frontend; ảnh chụp màn hình trong README
+- Ảnh chụp màn hình trong README; push bản Tuần 4 để CI chạy thật và Render deploy lại
+- Rate limiting dùng Redis/reverse proxy khi chạy nhiều instance; cấu hình trusted proxy để lấy IP thật sau Render
 - PostgreSQL full-text search, email thông báo khi trạng thái hồ sơ thay đổi, gợi ý job theo kỹ năng

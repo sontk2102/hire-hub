@@ -6,7 +6,7 @@ import { z } from "zod";
 import { register as registerRequest } from "../api/auth";
 
 const schema = z.object({
-  full_name: z.string().min(1, "Hãy nhập họ tên"),
+  full_name: z.string().trim().min(1, "Hãy nhập họ tên").max(255),
   email: z.string().email("Email không hợp lệ"),
   password: z.string().min(8, "Mật khẩu cần ít nhất 8 ký tự"),
   role: z.enum(["candidate", "company"]),
@@ -30,11 +30,19 @@ export default function RegisterPage() {
       await registerRequest(values);
       navigate("/login");
     } catch (error) {
-      setServerError(
-        error.response?.status === 409
-          ? "Email này đã được đăng ký."
-          : "Đăng ký thất bại, hãy thử lại.",
-      );
+      const status = error.response?.status;
+      if (status === 409) {
+        setServerError("Email này đã được đăng ký.");
+      } else if (status === 429) {
+        const retryAfter = error.response?.headers?.["retry-after"];
+        setServerError(
+          retryAfter
+            ? `Quá nhiều lần đăng ký, hãy thử lại sau ${retryAfter} giây.`
+            : "Quá nhiều lần đăng ký, hãy thử lại sau ít phút.",
+        );
+      } else {
+        setServerError("Đăng ký thất bại, hãy thử lại.");
+      }
     }
   }
 

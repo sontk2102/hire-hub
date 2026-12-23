@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import { deleteJob, fetchCompanyJobs, updateJob } from "../api/jobs";
 import {
@@ -72,6 +72,12 @@ export default function CompanyJobsPage() {
   const totalPages = jobsQuery.data
     ? Math.max(1, Math.ceil(jobsQuery.data.total / PAGE_SIZE))
     : 1;
+
+  // Clamp back to the last real page (hand-edited URL, or the last
+  // item of a page was just deleted/withdrawn/unsaved).
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   return (
     <section>

@@ -197,7 +197,7 @@ def test_application_ownership_isolation_and_withdraw(client):
             f"/api/candidate/applications/{application_id}",
             headers=other_candidate,
         ).status_code
-        == 403
+        == 404  # non-owner looks like missing (anti-enumeration)
     )
     # Another company cannot list, view or update it; candidate neither.
     assert (
@@ -205,23 +205,24 @@ def test_application_ownership_isolation_and_withdraw(client):
             f"/api/company/jobs/{job['id']}/applications",
             headers=other_company,
         ).status_code
-        == 403
+        == 404
     )
     assert (
         client.get(
             f"/api/company/applications/{application_id}",
             headers=other_company,
         ).status_code
-        == 403
+        == 404
     )
-    for headers in (other_company, candidate):
+    # Other company: 404 (ownership hidden). Candidate: 403 (wrong role).
+    for headers, expected in ((other_company, 404), (candidate, 403)):
         assert (
             client.patch(
                 f"/api/applications/{application_id}/status",
                 headers=headers,
                 json={"status": "rejected"},
             ).status_code
-            == 403
+            == expected
         )
     assert (
         client.get(
@@ -412,7 +413,7 @@ def test_cv_download_authorization(client):
             f"/api/company/applications/{application_id}/cv",
             headers=other_company,
         ).status_code
-        == 403
+        == 404
     )
     assert (
         client.get(

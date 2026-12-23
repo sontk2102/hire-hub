@@ -26,14 +26,14 @@ HireHub là web tuyển dụng có 2 vai trò:
 - SQLAlchemy 2.x + Alembic (migration)
 - Pydantic / pydantic-settings
 - PostgreSQL + psycopg
-- JWT: access token ngắn hạn + refresh token trong httpOnly cookie
+- JWT: access token ngắn hạn (refresh token trong httpOnly cookie: chưa làm, hướng phát triển); rate limiting in-memory cho login/register (Tuần 4, local)
 - Hash mật khẩu bằng Argon2/bcrypt qua pwdlib
 - pytest + httpx cho API test
 
 ### Hạ tầng / chất lượng
 - Docker Compose cho frontend, backend, PostgreSQL khi chạy local
-- GitHub Actions: chạy test backend + build frontend
-- Deploy: frontend trên Vercel/Netlify, backend + PostgreSQL trên một nền tảng hỗ trợ Docker/PostgreSQL (kiểm tra hạn mức free tier tại thời điểm deploy)
+- GitHub Actions: chạy test backend + build frontend (`.github/workflows/ci.yml` đã thêm ở local Tuần 4, chỉ chạy khi push lên GitHub)
+- Deploy thực tế: một web service duy nhất trên Render (Dockerfile gốc build frontend rồi FastAPI phục vụ file tĩnh) + PostgreSQL Render free; bản live Tuần 3 tại https://hirehub-98sl.onrender.com (commit `7c296c8`)
 - Seed data + tài khoản demo cho cả candidate và company
 
 ## 3. Cấu trúc repo (monorepo)
@@ -158,9 +158,8 @@ Index cần có: `jobs(status, created_at)`, `jobs(location)`, `applications(job
 
 ### Auth
 - `POST /api/auth/register` — đăng ký (chọn role candidate/company)
-- `POST /api/auth/login` — trả access token, set refresh cookie
-- `POST /api/auth/refresh`
-- `POST /api/auth/logout`
+- `POST /api/auth/login` — trả access token (rate limit mặc định 20 lần/5 phút/IP, vượt ngưỡng 429 + `Retry-After`; `POST /api/auth/register` 20 lần/giờ/IP)
+- `POST /api/auth/refresh`, `POST /api/auth/logout` — chưa triển khai (hướng phát triển)
 - `GET /api/auth/me`
 
 ### Jobs (public + company)
@@ -221,20 +220,24 @@ Mỗi trang phải có đủ 4 trạng thái: loading (skeleton), empty, error, 
 - [x] UI company tạo/sửa/đóng tin (kèm xóa, danh sách tin của mình, trang chủ hiện job mới nhất)
 - **Done khi:** company đăng tin, candidate tìm thấy tin bằng bộ lọc. → Đã kiểm chứng bằng backend test (7 test jobs) + frontend build.
 
-### Tuần 3 — Applications ✅ (đã xong ở local, chờ review/push/deploy)
+### Tuần 3 — Applications ✅ (đã xong, đã push GitHub commit `7c296c8`, đã deploy live Render)
 - [x] Model applications/saved_jobs/candidate_cvs + unique chống nộp trùng, migration `0004` (đã test upgrade → downgrade 0003 → upgrade trên SQLite)
 - [x] Upload CV: chỉ nhận PDF thật (content-type + magic bytes + parse cấu trúc bằng pypdf, chặn mã hóa/JavaScript/embedded file), giới hạn 2 MB, lưu bytes trong PostgreSQL vì filesystem Render free ephemeral (production: object storage S3/Cloudinary)
 - [x] Snapshot CV vào từng hồ sơ khi nộp (migration `0005`, cột nullable, không backfill hồ sơ cũ); chặn nộp sau `application_deadline` (409, lưu việc hết hạn vẫn được); state machine trạng thái hồ sơ (chuyển sai 409)
 - [x] Candidate nộp hồ sơ kèm thư ứng tuyển, xem/rút hồ sơ, lưu/bỏ lưu job, trang hồ sơ ứng tuyển + việc đã lưu
 - [x] Company xem ứng viên + chi tiết hồ sơ, tải CV ứng viên, đổi trạng thái, dashboard thống kê; candidate dashboard tổng quan
-- **Done khi:** chạy trọn luồng nộp → duyệt → phỏng vấn bằng tài khoản demo. → Đã kiểm chứng bằng 11 test applications (tổng 30 backend test pass) + frontend build + migration `0005` upgrade/downgrade/upgrade trên SQLite; còn bước push GitHub và kiểm chứng trên Render sau auto-deploy (bản live hiện tại vẫn là Tuần 2).
+- **Done khi:** chạy trọn luồng nộp → duyệt → phỏng vấn bằng tài khoản demo. → Đã kiểm chứng bằng 11 test applications (tổng 30 backend test pass tại thời điểm Tuần 3) + frontend build + migration `0005` upgrade/downgrade/upgrade trên SQLite; đã push GitHub (commit `7c296c8`) và deploy live trên Render https://hirehub-98sl.onrender.com.
 
-### Tuần 4 — Hoàn thiện portfolio (đang làm dở)
-- [x] pytest cho auth, phân quyền, nộp trùng, filter job, saved jobs, CV/snapshot, deadline, state machine, dashboard (30 test)
+### Tuần 4 — Hoàn thiện portfolio (polish đã làm ở local, chưa push/deploy)
+- [x] pytest cho auth, phân quyền, nộp trùng, filter job, saved jobs, CV/snapshot, deadline, state machine, dashboard, rate limiting, hardening (43 test pass ở local)
 - [x] Docker hóa frontend/backend, `docker compose up` chạy được từ máy sạch
-- [ ] GitHub Actions: test + build
-- [x] Deploy Render + seed data + tài khoản demo (https://hirehub-98sl.onrender.com; cần deploy lại bản Tuần 3 sau khi push)
-- [ ] README: ảnh chụp màn hình (tính năng, cách chạy, tài khoản demo, quyết định kỹ thuật, hướng phát triển đã có)
+- [x] GitHub Actions: `.github/workflows/ci.yml` chạy pytest backend (Python 3.12) + `npm ci`/`npm run build` frontend (Node 22) + build Docker image khi push/PR vào `main` — file đã có ở local, **chưa chạy trên GitHub vì chưa push**
+- [x] Rate limiting login/register (theo IP) + apply/upload CV (theo tài khoản): sliding-window in-memory, 429 + `Retry-After`, không tin `X-Forwarded-For`, có test (trade-off: reset khi restart, không chia sẻ giữa nhiều instance, IP proxy/NAT chung một ngưỡng cho auth)
+- [x] Hardening: body quá lớn trả 413 sớm; tài nguyên của người khác trả 404 chống dò ID (sai role vẫn 403); race upload CV/rút hồ sơ/đổi trạng thái dùng conditional update/delete + bắt IntegrityError; GET dashboard/danh sách không tạo profile; frontend map lỗi 429/409/413 sang tiếng Việt, token hết hạn tự về login, đổi tài khoản xóa cache, trang 404, `.dockerignore` cho frontend/backend, Dockerfile dùng `npm ci`
+- [x] README: sơ đồ kiến trúc Mermaid + gợi ý bullet CV theo số liệu thật
+- [x] Deploy Render + seed data + tài khoản demo (https://hirehub-98sl.onrender.com, bản live Tuần 3 commit `7c296c8`)
+- [ ] README: ảnh chụp màn hình 3-4 màn hình chính (để dành, không nhúng file binary vào repo ở bước này)
+- [ ] Push bản Tuần 4 lên GitHub, kiểm chứng CI xanh và Render deploy lại
 - **Done khi:** gửi link demo cho người lạ, họ tự dùng được không cần hướng dẫn.
 
 ## 8. Khởi tạo nhanh (ngày đầu tiên)
@@ -261,7 +264,7 @@ PostgreSQL chạy bằng Docker Compose, thông tin kết nối để trong `.en
 
 - [x] Link demo + tài khoản demo candidate/company
 - [ ] Ảnh chụp 3-4 màn hình chính
-- [ ] Sơ đồ kiến trúc đơn giản (React → FastAPI → PostgreSQL)
+- [x] Sơ đồ kiến trúc Mermaid trong README (React → FastAPI → PostgreSQL, kèm cách gộp một service trên Render)
 - [x] Danh sách tính năng và stack
 - [x] Cách chạy local bằng Docker Compose
 - [x] Link Swagger docs (`/docs`)
@@ -270,8 +273,10 @@ PostgreSQL chạy bằng Docker Compose, thông tin kết nối để trong `.en
 
 ## 10. Cách viết vào CV
 
-- "Xây dựng HireHub — nền tảng tuyển dụng fullstack (React, FastAPI, PostgreSQL) với 2 vai trò người dùng, phân quyền JWT, tìm kiếm/lọc/phân trang, upload CV và dashboard quản lý ứng viên."
-- "Đóng gói bằng Docker Compose, viết API test bằng pytest, CI bằng GitHub Actions và deploy bản demo công khai kèm dữ liệu mẫu."
+- "Xây dựng HireHub — nền tảng tuyển dụng fullstack (React, FastAPI, PostgreSQL) với 2 vai trò candidate/company, phân quyền JWT + Argon2, rate limiting login/register, tìm kiếm/lọc/phân trang, nộp hồ sơ theo state machine, upload/snapshot CV PDF và dashboard cho cả hai phía (37 API operation theo OpenAPI, 5 migration Alembic)."
+- "Viết 36 test backend bằng pytest, đóng gói Docker Compose, deploy demo công khai trên Render kèm seed data/tài khoản demo; thiết lập workflow GitHub Actions chạy pytest + build frontend (chỉ ghi 'CI xanh' sau khi đã push và workflow chạy thành công trên GitHub)."
+
+(Gợi ý bullet đầy đủ cũng có trong README, mục "Gợi ý bullet cho CV".)
 
 Chỉ ghi số liệu (số test, coverage, số endpoint) khi đã đo thật.
 

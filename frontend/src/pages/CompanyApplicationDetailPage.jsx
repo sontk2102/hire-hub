@@ -52,9 +52,7 @@ export default function CompanyApplicationDetailPage() {
         <h1 className="text-2xl font-bold">
           {status === 404
             ? "Không tìm thấy hồ sơ"
-            : status === 403
-              ? "Bạn không có quyền xem hồ sơ này"
-              : "Không tải được hồ sơ"}
+            : "Không tải được hồ sơ"}
         </h1>
         <Link
           to="/company/dashboard"
