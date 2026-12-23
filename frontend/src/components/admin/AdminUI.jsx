@@ -146,3 +146,32 @@ export function formatAdminDate(value) {
     year: "numeric",
   }).format(new Date(value));
 }
+
+
+export function AdminForbidden({ permission }) {
+  return (
+    <div className="mt-6 rounded-3xl bg-white p-5 text-center shadow-sm sm:p-8">
+      <h2 className="text-lg font-bold">Chưa được cấp quyền</h2>
+      <p className="mt-2 break-words text-sm text-slate-600">
+        Tài khoản admin của bạn chưa có quyền
+        {permission ? (
+          <>
+            {" "}
+            <code className="rounded bg-slate-100 px-1.5 py-0.5 text-xs">
+              {permission}
+            </code>
+          </>
+        ) : null}{" "}
+        để xem mục này. Hãy liên hệ super admin để được gán role phù hợp.
+      </p>
+    </div>
+  );
+}
+
+export function SuperAdminBadge() {
+  return (
+    <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-800">
+      Super Admin · bypass mọi quyền
+    </span>
+  );
+}

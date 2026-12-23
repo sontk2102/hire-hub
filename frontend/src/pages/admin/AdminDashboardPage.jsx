@@ -4,16 +4,21 @@ import { fetchAdminDashboard } from "../../api/admin";
 import ApplicationStatusBadge from "../../components/ApplicationStatus";
 import {
   AdminError,
+  AdminForbidden,
   AdminLoading,
   AdminPageHeader,
   StatCard,
   formatAdminDate,
 } from "../../components/admin/AdminUI";
+import { useAuth } from "../../features/auth/AuthContext";
 
 export default function AdminDashboardPage() {
+  const { user, hasPermission } = useAuth();
+  const canView = hasPermission("dashboard.view");
   const query = useQuery({
     queryKey: ["admin-dashboard"],
     queryFn: fetchAdminDashboard,
+    enabled: canView,
   });
   const data = query.data;
 
@@ -23,7 +28,13 @@ export default function AdminDashboardPage() {
         title="Quản trị HireHub"
         description="Tổng quan hệ thống, người dùng, tin tuyển dụng, hồ sơ và tin nhắn."
       />
-      {query.isLoading && <AdminLoading />}
+      {user?.is_super_admin && (
+        <p className="mt-2 text-sm font-medium text-amber-700">
+          Bạn là Super Admin — bypass mọi kiểm tra quyền.
+        </p>
+      )}
+      {!canView && <AdminForbidden permission="dashboard.view" />}
+      {canView && query.isLoading && <AdminLoading />}
       {query.isError && (
         <AdminError
           message="Không tải được dữ liệu quản trị."
@@ -57,11 +68,15 @@ export default function AdminDashboardPage() {
 
           <div className="mt-4 flex flex-wrap gap-2">
             {[
-              ["/admin/users", "Quản lý người dùng"],
-              ["/admin/jobs", "Quản lý tin tuyển dụng"],
-              ["/admin/moderation", "Hồ sơ & chat"],
-              ["/admin/audit-logs", "Nhật ký quản trị"],
-            ].map(([to, label]) => (
+              ["/admin/users", "Quản lý người dùng", "users.view"],
+              ["/admin/jobs", "Quản lý tin tuyển dụng", "jobs.view"],
+              ["/admin/moderation", "Hồ sơ & chat", "moderation.view"],
+              ["/admin/roles", "Role & quyền", "roles.view"],
+              ["/admin/admins", "Quản lý admin", "admins.view"],
+              ["/admin/audit-logs", "Nhật ký quản trị", "audit.view"],
+            ]
+              .filter(([, , permission]) => hasPermission(permission))
+              .map(([to, label]) => (
               <Link
                 key={to}
                 to={to}

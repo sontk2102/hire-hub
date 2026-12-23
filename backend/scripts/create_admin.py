@@ -46,6 +46,10 @@ def main(argv: list[str]) -> int:
                 return 1
             existing.role = UserRole.ADMIN
             existing.is_active = True
+            from app.services.rbac_service import ensure_super_admin
+
+            db.flush()
+            ensure_super_admin(db)
             db.commit()
             print(f"Promoted {email} to admin.")
             return 0
@@ -66,6 +70,11 @@ def main(argv: list[str]) -> int:
                 is_active=True,
             )
         )
+        db.flush()
+        # Becomes super admin only if none exists yet.
+        from app.services.rbac_service import ensure_super_admin
+
+        ensure_super_admin(db)
         db.commit()
         print(f"Created admin {email}.")
         return 0

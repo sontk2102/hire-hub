@@ -56,6 +56,15 @@ class Settings(BaseSettings):
     admin_password: str | None = None
     admin_full_name: str = "HireHub Admin"
 
+    # Payments. The only built-in provider is "mock": a demo checkout
+    # that never touches real money or card data. A real provider
+    # (VNPay/MoMo/Stripe) plugs in behind the same payment_orders +
+    # signed webhook contract; set PAYMENT_WEBHOOK_SECRET to enable
+    # the webhook endpoint.
+    payment_provider: str = "mock"
+    payment_webhook_secret: str | None = None
+    payment_order_ttl_minutes: int = 30
+
     @field_validator("admin_email", "admin_password", mode="before")
     @classmethod
     def empty_admin_env_is_unset(cls, value):

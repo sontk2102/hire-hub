@@ -3,12 +3,14 @@ import { useEffect, useState } from "react";
 import { fetchAdminJobs, setAdminJobStatus } from "../../api/admin";
 import {
   AdminError,
+  AdminForbidden,
   AdminLoading,
   AdminPageHeader,
   AdminPagination,
   ConfirmActionDialog,
   formatAdminDate,
 } from "../../components/admin/AdminUI";
+import { useAuth } from "../../features/auth/AuthContext";
 
 const PAGE_SIZE = 20;
 const STATUS_LABELS = {
@@ -23,6 +25,8 @@ const STATUS_STYLES = {
 };
 
 export default function AdminJobsPage() {
+  const { hasPermission } = useAuth();
+  const canView = hasPermission("jobs.view");
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
@@ -32,6 +36,7 @@ export default function AdminJobsPage() {
   const [confirmTarget, setConfirmTarget] = useState(null);
 
   const jobsQuery = useQuery({
+    enabled: canView,
     queryKey: ["admin-jobs", search, status, page],
     queryFn: () =>
       fetchAdminJobs({ search, status, page, page_size: PAGE_SIZE }),
@@ -73,6 +78,7 @@ export default function AdminJobsPage() {
         title="Quản lý tin tuyển dụng"
         description="Tìm kiếm theo tiêu đề/địa điểm/công ty, đóng tin vi phạm hoặc mở lại tin đã đóng."
       />
+      {!canView && <AdminForbidden permission="jobs.view" />}
       {notice && (
         <p className="mt-5 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
           {notice}
@@ -158,20 +164,22 @@ export default function AdminJobsPage() {
                   {job.status === "closed" ? (
                     <button
                       type="button"
+                      disabled={!hasPermission("jobs.reopen")}
                       onClick={() =>
                         setConfirmTarget({ job, nextStatus: "published" })
                       }
-                      className="min-h-11 w-full rounded-lg bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-700 sm:w-auto"
+                      className="min-h-11 w-full rounded-lg bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-700 disabled:opacity-50 sm:w-auto"
                     >
                       Mở lại tin
                     </button>
                   ) : (
                     <button
                       type="button"
+                      disabled={!hasPermission("jobs.close")}
                       onClick={() =>
                         setConfirmTarget({ job, nextStatus: "closed" })
                       }
-                      className="min-h-11 w-full rounded-lg bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700 sm:w-auto"
+                      className="min-h-11 w-full rounded-lg bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700 disabled:opacity-50 sm:w-auto"
                     >
                       Đóng tin
                     </button>

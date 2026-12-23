@@ -10,12 +10,14 @@ import ApplicationStatusBadge, {
 } from "../../components/ApplicationStatus";
 import {
   AdminError,
+  AdminForbidden,
   AdminLoading,
   AdminPageHeader,
   AdminPagination,
   ConfirmActionDialog,
   formatAdminDate,
 } from "../../components/admin/AdminUI";
+import { useAuth } from "../../features/auth/AuthContext";
 
 const PAGE_SIZE = 20;
 
@@ -134,6 +136,7 @@ function ApplicationsTab() {
 }
 
 function ConversationsTab() {
+  const { hasPermission } = useAuth();
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
   const [viewTarget, setViewTarget] = useState(null);
@@ -248,8 +251,14 @@ function ConversationsTab() {
                 </div>
                 <button
                   type="button"
+                  disabled={!hasPermission("moderation.view_chat")}
+                  title={
+                    hasPermission("moderation.view_chat")
+                      ? undefined
+                      : "Cần quyền moderation.view_chat"
+                  }
                   onClick={() => setViewTarget(conversation)}
-                  className="mt-3 min-h-11 w-full rounded-lg bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-800 sm:w-auto"
+                  className="mt-3 min-h-11 w-full rounded-lg bg-amber-50 px-4 py-2.5 text-sm font-medium text-amber-800 disabled:opacity-50 sm:w-auto"
                 >
                   Xem nội dung để kiểm duyệt
                 </button>
@@ -373,7 +382,19 @@ function ConversationsTab() {
 }
 
 export default function AdminModerationPage() {
+  const { hasPermission } = useAuth();
   const [tab, setTab] = useState("applications");
+  if (!hasPermission("moderation.view")) {
+    return (
+      <section>
+        <AdminPageHeader
+          title="Hồ sơ & chat"
+          description="Giám sát hồ sơ ứng tuyển và cuộc trò chuyện ở mức tổng quan."
+        />
+        <AdminForbidden permission="moderation.view" />
+      </section>
+    );
+  }
   return (
     <section>
       <AdminPageHeader

@@ -40,6 +40,8 @@ class CandidateSummary(BaseModel):
     email: str
     headline: str | None = None
     location: str | None = None
+    is_premium: bool = False
+    skills: list[str] = []
 
 
 class ApplicationResponse(BaseModel):

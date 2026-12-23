@@ -59,6 +59,7 @@ class NotificationType(str, enum.Enum):
     ADMIN_JOB_REOPENED = "admin_job_reopened"
     ADMIN_USER_LOCKED = "admin_user_locked"
     ADMIN_USER_UNLOCKED = "admin_user_unlocked"
+    SAVED_SEARCH_JOB_MATCH = "saved_search_job_match"
 
 
 def _enum(enum_cls, name: str) -> Enum:

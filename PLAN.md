@@ -274,7 +274,7 @@ PostgreSQL chạy bằng Docker Compose, thông tin kết nối để trong `.en
 ## 10. Cách viết vào CV
 
 - "Xây dựng HireHub — nền tảng tuyển dụng fullstack (React, FastAPI, PostgreSQL) với 2 vai trò candidate/company, phân quyền JWT + Argon2, rate limiting login/register, tìm kiếm/lọc/phân trang, nộp hồ sơ theo state machine, upload/snapshot CV PDF và dashboard cho cả hai phía (63 REST operation + 2 WebSocket endpoint, 8 migration Alembic)."
-- "Viết 68 test backend bằng pytest, đóng gói Docker Compose, deploy demo công khai trên Render kèm seed data/tài khoản demo; thiết lập workflow GitHub Actions chạy pytest + build frontend (chỉ ghi 'CI xanh' sau khi đã push và workflow chạy thành công trên GitHub)."
+- "Viết 79 test backend bằng pytest, đóng gói Docker Compose, deploy demo công khai trên Render kèm seed data/tài khoản demo; thiết lập workflow GitHub Actions chạy pytest + build frontend (chỉ ghi 'CI xanh' sau khi đã push và workflow chạy thành công trên GitHub)."
 
 (Gợi ý bullet đầy đủ cũng có trong README, mục "Gợi ý bullet cho CV".)
 
@@ -363,3 +363,69 @@ search nâng cao. (Chat realtime và admin panel ban đầu nằm ở đây, đ�
   WebSocket reconnect + ticket mới + refetch, polling unread
   fallback 30s khi socket lỗi, refetch khi focus/reconnect.
   Chưa push/deploy.
+
+## 14. Phân quyền RBAC cho admin (local, chưa push/deploy)
+
+- [x] Mô hình: loại tài khoản chính candidate/company/admin giữ
+  nguyên; RBAC chỉ cho admin. `users.is_super_admin` đúng một tài
+  khoản (partial unique index PostgreSQL + SQLite, check constraint
+  chỉ admin mới là super) bypass mọi permission check, không cần
+  role, không khóa/hạ quyền qua UI/API; chuyển Super Admin chỉ do
+  Super Admin hiện tại thực hiện, nguyên tử + audit. Migration
+  `0009`/startup chọn admin active cũ nhất làm Super Admin (admin
+  production sẵn có giữ toàn quyền), admin phụ không tự được gán
+  role. Env/demo admin chỉ thành Super khi chưa có Super.
+- [x] Bảng `permissions` (18 quyền granular), `admin_roles`,
+  `admin_role_permissions`, `user_admin_roles`: một role nhiều
+  quyền, một admin nhiều role, quyền hiệu lực là hợp; đọc từ DB
+  mỗi request (thu hồi hiệu lực ngay với token cũ). Mọi endpoint
+  admin gắn `require_permission` (khóa/mở user và đóng/mở job tách
+  quyền riêng; dashboard lọc danh sách gần đây theo quyền xem).
+- [x] Role hệ thống `viewer`/`moderator`/`user_manager`/`auditor`
+  seed idempotent (migration + startup), không xóa/đổi slug, chỉ
+  Super sửa được. Role tự tạo xóa khi đang gán → 409. Chống leo
+  thang: admin thường không cấp quyền mình không có, không tự đổi
+  role của mình. Tạo admin phụ qua API (mật khẩu tạm ≥12, hash,
+  không tạo Super). Audit: role.create/update/delete,
+  admin.create, admin.roles_update, admin.transfer_super.
+- [x] Frontend responsive `/admin/roles` (CRUD role, checkbox
+  permission theo nhóm) và `/admin/admins` (badge Super Admin,
+  tạo admin phụ, gán nhiều role, chuyển Super Admin); menu/nút
+  ẩn-disable theo permission, admin chưa có role thấy thông báo
+  chưa được cấp quyền.
+- [x] Kiểm chứng: 11 test mới `test_rbac.py` (tổng 79 backend test
+  pass), frontend build OK, migration `0001`–`0009`
+  upgrade/downgrade `0008`/upgrade trên SQLite với admin sẵn có
+  (cũ nhất thành Super), E2E uvicorn thật: Super tạo role + admin
+  phụ, admin phụ bị chặn audit/roles, thêm role thứ hai mở quyền.
+  Chưa push/deploy; chỉ đẩy khi người dùng nói deploy.
+
+## 15. Premium + ví nạp tiền giả lập (local, chưa push/deploy)
+
+- [x] Migration `0010`: `wallets`, `wallet_transactions` (ledger
+  bất biến, idempotency), `payment_orders` (provider mock, pending/
+  paid/failed/cancelled/expired), `premium_plans`, `subscriptions`,
+  `saved_searches`, `job_boosts`, `candidate_skills`; permission
+  `billing.view/manage`, `plans.manage` (auditor có billing.view).
+  Tiền VND nguyên, conditional update chống double-spend/double
+  callback, webhook HMAC khi đặt `PAYMENT_WEBHOOK_SECRET`.
+- [x] Gói seed idempotent: Candidate Premium 99k/30 ngày; Company
+  Growth 299k (quota 20 tin, 3 boost), Pro 799k (quota 50, 15
+  boost); Free company quota 5 tin published active. Gia hạn cộng
+  dồn, nâng cấp prorate chênh lệch, hết hạn tự mất quyền.
+- [x] Candidate Premium: advanced search (salary range, posted
+  within, company, multi-skill any/all, sort relevance/match/
+  salary), match score từ `candidate_skills`, saved searches +
+  notification realtime khi job mới khớp (dedupe), recommendations,
+  badge Premium. Free bị chặn 402 `premium_required` ở backend.
+- [x] Company quota enforce khi tạo published/chuyển published/
+  admin reopen (402 `quota_exceeded` used/limit), dashboard quota,
+  boost 7 ngày bằng credit, featured ưu tiên đầu danh sách.
+- [x] Frontend `/premium`, `/wallet` (checkout mock rõ ràng không
+  thu tiền thật), `/admin/billing`; header badge Premium + menu
+  Ví/Premium; JobsPage khóa advanced filters với banner nâng cấp.
+- [x] Kiểm chứng: 8 test mới `test_premium.py` (tổng 87), frontend
+  build, migration `0001`–`0010` upgrade/downgrade `0009`/upgrade,
+  E2E local candidate/company/admin. Chưa push/deploy; chưa tích
+  hợp tiền thật — thay provider thật cần tài khoản merchant +
+  credentials của VNPay/MoMo/Stripe.

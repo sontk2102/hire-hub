@@ -7,6 +7,7 @@ from sqlalchemy.pool import StaticPool
 from app import models  # noqa: F401
 from app.core.rate_limit import reset_auth_rate_limiter
 from app.db.base import Base
+from app.db import session as session_module
 from app.db.session import get_db
 from app.main import app
 from app.services.chat_realtime import chat_manager, ws_tickets
@@ -46,8 +47,15 @@ def client():
     notification_manager.reset()
     notification_ws_tickets.reset()
     app.dependency_overrides[get_db] = override_get_db
-    with TestClient(app) as test_client:
-        yield test_client
+    # Lifespan startup (RBAC seed / env admin / demo seed) opens
+    # SessionLocal directly; point it at the test database too.
+    original_session_local = session_module.SessionLocal
+    session_module.SessionLocal = TestingSessionLocal
+    try:
+        with TestClient(app) as test_client:
+            yield test_client
+    finally:
+        session_module.SessionLocal = original_session_local
     app.dependency_overrides.clear()
     reset_auth_rate_limiter()
     chat_manager._rooms.clear()

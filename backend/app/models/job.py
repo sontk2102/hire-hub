@@ -23,6 +23,7 @@ from app.models.user import utcnow
 
 if TYPE_CHECKING:
     from app.models.application import Application, SavedJob
+    from app.models.billing import JobBoost
     from app.models.profile import Company
 
 
@@ -144,5 +145,8 @@ class Job(Base):
         back_populates="job", cascade="all, delete-orphan"
     )
     saved_by: Mapped[list["SavedJob"]] = relationship(
+        back_populates="job", cascade="all, delete-orphan"
+    )
+    boosts: Mapped[list["JobBoost"]] = relationship(
         back_populates="job", cascade="all, delete-orphan"
     )

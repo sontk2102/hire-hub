@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
+import { billingErrorMessage, boostJob, fetchPremiumMe } from "../api/billing";
 import { deleteJob, fetchCompanyJobs, updateJob } from "../api/jobs";
 import {
   EXPERIENCE_LABELS,
@@ -26,6 +27,10 @@ export default function CompanyJobsPage() {
   const [notice, setNotice] = useState(location.state?.message ?? "");
   const [errorMessage, setErrorMessage] = useState("");
 
+  const premiumQuery = useQuery({
+    queryKey: ["premium-me"],
+    queryFn: fetchPremiumMe,
+  });
   const jobsQuery = useQuery({
     queryKey: ["company-jobs", status, page],
     queryFn: () =>
@@ -50,7 +55,10 @@ export default function CompanyJobsPage() {
       );
       invalidate();
     },
-    onError: () => setErrorMessage("Không cập nhật được trạng thái, hãy thử lại."),
+    onError: (error) =>
+      setErrorMessage(
+        billingErrorMessage(error, "Không cập nhật được trạng thái, hãy thử lại."),
+      ),
   });
 
   const deleteMutation = useMutation({
@@ -61,6 +69,18 @@ export default function CompanyJobsPage() {
       invalidate();
     },
     onError: () => setErrorMessage("Không xóa được tin, hãy thử lại."),
+  });
+
+  const boostMutation = useMutation({
+    mutationFn: boostJob,
+    onSuccess: () => {
+      setErrorMessage("");
+      setNotice("Đã ghim tin Nổi bật trong 7 ngày.");
+      invalidate();
+      queryClient.invalidateQueries({ queryKey: ["premium-me"] });
+    },
+    onError: (error) =>
+      setErrorMessage(billingErrorMessage(error, "Không ghim được tin.")),
   });
 
   function handleDelete(job) {
@@ -95,6 +115,41 @@ export default function CompanyJobsPage() {
           + Đăng tin mới
         </Link>
       </div>
+
+      {premiumQuery.data && (
+        <div className="mt-5 rounded-3xl bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap justify-between gap-2 text-sm">
+            <span>
+              Gói <strong>{premiumQuery.data.plan_name ?? "Free"}</strong>
+              {premiumQuery.data.expires_at &&
+                ` · hết hạn ${new Date(premiumQuery.data.expires_at).toLocaleDateString("vi-VN")}`}
+            </span>
+            <span>
+              Quota tin đang đăng:{" "}
+              <strong>
+                {premiumQuery.data.job_quota_used}/{premiumQuery.data.job_quota_limit}
+              </strong>{" "}
+              · Còn {premiumQuery.data.featured_credits_remaining} lượt ghim
+            </span>
+          </div>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200">
+            <div
+              className={`h-full ${premiumQuery.data.job_quota_used >= premiumQuery.data.job_quota_limit ? "bg-red-500" : "bg-indigo-600"}`}
+              style={{
+                width: `${Math.min(100, (premiumQuery.data.job_quota_used / Math.max(1, premiumQuery.data.job_quota_limit)) * 100)}%`,
+              }}
+            />
+          </div>
+          {premiumQuery.data.job_quota_used >= premiumQuery.data.job_quota_limit && (
+            <p className="mt-2 text-sm text-red-700">
+              Đã hết quota đăng tin.{" "}
+              <Link to="/premium" className="font-bold underline">
+                Nâng cấp Premium để đăng thêm
+              </Link>
+            </p>
+          )}
+        </div>
+      )}
 
       {notice && (
         <p className="mt-5 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
@@ -192,10 +247,17 @@ export default function CompanyJobsPage() {
                           ` · ${job.skills.map((s) => s.name).join(", ")}`}
                       </p>
                     </div>
-                    <span
-                      className={`shrink-0 whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${STATUS_STYLES[job.status]}`}
-                    >
-                      {JOB_STATUS_LABELS[job.status] ?? job.status}
+                    <span className="flex shrink-0 flex-col items-end gap-1">
+                      <span
+                        className={`whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium ${STATUS_STYLES[job.status]}`}
+                      >
+                        {JOB_STATUS_LABELS[job.status] ?? job.status}
+                      </span>
+                      {job.is_featured && (
+                        <span className="rounded-full bg-amber-500 px-3 py-1 text-xs font-bold text-white">
+                          ★ Nổi bật
+                        </span>
+                      )}
                     </span>
                   </div>
 
@@ -245,6 +307,19 @@ export default function CompanyJobsPage() {
                         className="min-h-11 rounded-lg bg-slate-700 px-3 py-2.5 font-medium text-white disabled:opacity-60"
                       >
                         Đóng tin
+                      </button>
+                    )}
+                    {job.status === "published" && !job.is_featured && (
+                      <button
+                        disabled={boostMutation.isPending}
+                        onClick={() => {
+                          if (window.confirm("Dùng 1 lượt ghim để đưa tin này lên Nổi bật trong 7 ngày?")) {
+                            boostMutation.mutate(job.id);
+                          }
+                        }}
+                        className="min-h-11 rounded-lg bg-amber-100 px-3 py-2.5 font-medium text-amber-900 disabled:opacity-60"
+                      >
+                        ★ Ghim Nổi bật
                       </button>
                     )}
                     <button

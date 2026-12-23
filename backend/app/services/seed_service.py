@@ -444,6 +444,15 @@ def seed_demo_data(db: Session) -> None:
         db.add(company)
         db.flush()
 
+    # Candidate demo skills power Premium match-score demos.
+    profile = db.scalar(
+        select(CandidateProfile).where(CandidateProfile.user_id == candidate.id)
+    )
+    if profile is not None and not profile.skills:
+        profile.skills = get_or_create_skills(
+            db, ["React", "Python", "FastAPI", "PostgreSQL"]
+        )
+
     _seed_demo_jobs(db, company)
     db.flush()
     _seed_demo_chat(db, candidate, company)
@@ -459,12 +468,40 @@ def seed_demo_data(db: Session) -> None:
         # Local/demo only (whitelist, so a typo'd ENVIRONMENT on a
         # public deployment cannot create a known-password admin).
         # Production uses ADMIN_EMAIL/ADMIN_PASSWORD instead.
-        _get_or_create_user(
+        demo_admin, _created = _get_or_create_user(
             db,
             DEMO_ADMIN["email"],
             DEMO_ADMIN["full_name"],
             UserRole.ADMIN,
         )
+        # Local demo admin is the super admin (bypass) unless a
+        # real super admin already exists in this database.
+        from app.services.rbac_service import ensure_rbac_seed
+
+        ensure_rbac_seed(db, commit=False)
+        # Non-production only: a one-time mock wallet balance so the
+        # Premium purchase flow can be tried immediately. Idempotent
+        # ledger key; never granted on the public deployment.
+        from app.services import billing_service
+
+        billing_service.ensure_plans(db, commit=False)
+        for demo_user in (candidate, company_user):
+            billing_service._apply_wallet_change(
+                db,
+                demo_user,
+                amount_vnd=500_000,
+                type="adjustment",
+                description="Số dư demo local để thử mua Premium (mock)",
+                idempotency_key=f"demo_seed_wallet:{demo_user.id}",
+                reference_type="demo_seed",
+            )
+        if not demo_admin.is_super_admin:
+            super_exists = db.scalar(
+                select(User.id).where(User.is_super_admin.is_(True))
+            )
+            if super_exists is None:
+                demo_admin.is_super_admin = True
+                db.flush()
     else:
         # A demo admin created earlier in dev must not stay usable
         # if this database is later served as production.
@@ -473,5 +510,16 @@ def seed_demo_data(db: Session) -> None:
         )
         if demo_admin is not None and demo_admin.role == UserRole.ADMIN:
             demo_admin.is_active = False
+            if demo_admin.is_super_admin:
+                # Never leave the known-password demo account as
+                # super admin in production; hand the flag to the
+                # oldest other active admin if one exists.
+                demo_admin.is_super_admin = False
+                db.flush()
+                from app.services.rbac_service import (
+                    ensure_super_admin,
+                )
+
+                ensure_super_admin(db)
 
     db.commit()

@@ -35,12 +35,34 @@ def get_or_create_candidate_profile(db: Session, user: User) -> CandidateProfile
     return profile
 
 
+def candidate_profile_response(db: Session, profile: CandidateProfile):
+    from app.schemas.profile import CandidateProfileResponse
+    from app.services import billing_service
+
+    return CandidateProfileResponse(
+        id=profile.id,
+        user_id=profile.user_id,
+        headline=profile.headline,
+        bio=profile.bio,
+        location=profile.location,
+        resume_url=profile.resume_url,
+        skills=[skill.name for skill in profile.skills],
+        is_premium=billing_service.is_premium(db, profile.user),
+    )
+
+
 def update_candidate_profile(
     db: Session, user: User, data: CandidateProfileUpdate
 ) -> CandidateProfile:
     profile = get_or_create_candidate_profile(db, user)
-    for field, value in data.model_dump(exclude_unset=True).items():
+    changes = data.model_dump(exclude_unset=True)
+    skill_names = changes.pop("skills", None)
+    for field, value in changes.items():
         setattr(profile, field, value.strip() if isinstance(value, str) else value)
+    if skill_names is not None:
+        from app.services.job_service import get_or_create_skills
+
+        profile.skills = get_or_create_skills(db, skill_names)
     db.commit()
     db.refresh(profile)
     return profile

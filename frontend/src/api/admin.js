@@ -76,3 +76,52 @@ export async function fetchAdminAuditLogs(params = {}) {
   });
   return data;
 }
+
+
+export async function fetchAdminPermissions() {
+  const { data } = await api.get("/admin/permissions");
+  return data;
+}
+
+export async function fetchAdminRoles() {
+  const { data } = await api.get("/admin/roles");
+  return data;
+}
+
+export async function createAdminRole(payload) {
+  const { data } = await api.post("/admin/roles", payload);
+  return data;
+}
+
+export async function updateAdminRole(roleId, payload) {
+  const { data } = await api.patch(`/admin/roles/${roleId}`, payload);
+  return data;
+}
+
+export async function deleteAdminRole(roleId) {
+  await api.delete(`/admin/roles/${roleId}`);
+}
+
+export async function fetchAdminAccounts() {
+  const { data } = await api.get("/admin/admins");
+  return data;
+}
+
+export async function createAdminAccount(payload) {
+  const { data } = await api.post("/admin/admins", payload);
+  return data;
+}
+
+export async function setAdminAccountRoles(userId, roleIds) {
+  const { data } = await api.put(`/admin/admins/${userId}/roles`, {
+    role_ids: roleIds,
+  });
+  return data;
+}
+
+export async function transferSuperAdmin(userId) {
+  const { data } = await api.post(
+    `/admin/admins/${userId}/transfer-super-admin`,
+  );
+  return data;
+}

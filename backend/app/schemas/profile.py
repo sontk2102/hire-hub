@@ -2,6 +2,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class CandidateProfileUpdate(BaseModel):
+    skills: list[str] | None = None
     headline: str | None = Field(default=None, max_length=255)
     bio: str | None = Field(default=None, max_length=5000)
     location: str | None = Field(default=None, max_length=255)
@@ -18,14 +19,14 @@ class CandidateProfileUpdate(BaseModel):
 
 
 class CandidateProfileResponse(BaseModel):
-    model_config = ConfigDict(from_attributes=True)
-
     id: int
     user_id: int
     headline: str | None
     bio: str | None
     location: str | None
     resume_url: str | None
+    skills: list[str] = []
+    is_premium: bool = False
 
 
 class CompanyProfileUpdate(BaseModel):

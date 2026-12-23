@@ -24,10 +24,11 @@ Nền tảng tuyển dụng Fullstack — project portfolio với **ReactJS + Py
 - **Upload CV:** chỉ nhận PDF tối đa 2 MB (kiểm tra content-type, magic bytes `%PDF-` và cấu trúc PDF thật bằng `pypdf`: parse được, có ít nhất 1 trang, không mã hóa, không JavaScript/file đính kèm), thay/xóa/tải xuống; khi nộp hồ sơ, CV được **snapshot** (bytes + filename/content-type/size/sha256) vào chính hồ sơ đó — thay/xóa CV hiện hành hay tải CV lên sau khi nộp đều không làm thay đổi CV công ty tải được cho hồ sơ đã nộp
 - **Dashboard:** công ty xem tổng tin/hồ sơ theo trạng thái + hồ sơ gần đây; ứng viên xem tổng quan hồ sơ, việc đã lưu và tình trạng CV
 - **Chat realtime:** mỗi hồ sơ ứng tuyển có một cuộc trò chuyện riêng giữa ứng viên và công ty, nhắn tin qua WebSocket (typing, online presence, đã đọc, reconnect + đồng bộ lịch sử), badge chưa đọc, giao diện responsive 2 cột desktop / toàn màn hình mobile
-- **Admin:** dashboard hệ thống, quản lý/khóa người dùng, đóng/mở tin tuyển dụng, giám sát hồ sơ & chat (metadata), xem nội dung chat kiểm duyệt có lý do + audit log
+- **Admin + RBAC:** dashboard hệ thống, quản lý/khóa người dùng, đóng/mở tin tuyển dụng, giám sát hồ sơ & chat (metadata), xem nội dung chat kiểm duyệt có lý do + audit log; phân quyền RBAC — một Super Admin duy nhất bypass mọi kiểm tra quyền, admin thường phải có permission qua role (một role nhiều quyền, một admin nhiều role), quản lý role/admin phụ tại `/admin/roles` và `/admin/admins`
 - **Notifications (local, chưa deploy):** chuông thông báo + trang `/notifications` responsive, hộp thư bền trong DB + WebSocket đẩy realtime cho hồ sơ mới/đổi trạng thái/rút hồ sơ, tin nhắn chat (gộp một thông báo chưa đọc theo conversation), admin đóng/mở tin và khóa/mở tài khoản; dedupe chống thông báo trùng khi retry, chỉ người nhận xem được (người khác kể cả admin qua API thường đều 404)
 - **Responsive:** hamburger menu mobile, breakpoint 420/640/768/1024px, chống tràn ngang, form/dashboard/chat/admin xếp lại cho điện thoại
-- Migration `0001`–`0008` (users, profiles, jobs/skills, applications/saved_jobs/candidate_cvs, snapshot CV, conversations/messages, role admin + audit log, notifications); 68 test backend bằng pytest (auth, phân quyền, jobs/filter, applications/state machine/deadline, saved jobs, CV/snapshot, dashboard, seed, rate limiting, hardening, chat WebSocket, admin, notifications)
+- **Premium + ví (local, chưa deploy):** nạp tiền giả lập (mock), gói Candidate Premium/Company Growth/Pro, quota đăng tin, ghim tin Nổi bật, tìm kiếm nâng cao + match score + saved search alert, admin billing theo RBAC (chi tiết ở mục Premium)
+- Migration `0001`–`0010` (users, profiles, jobs/skills, applications/saved_jobs/candidate_cvs, snapshot CV, conversations/messages, role admin + audit log, notifications, RBAC permissions/admin_roles); 79 test backend bằng pytest (auth, phân quyền, jobs/filter, applications/state machine/deadline, saved jobs, CV/snapshot, dashboard, seed, rate limiting, hardening, chat WebSocket, admin, notifications, RBAC)
 - Seed demo khi `SEED_DEMO_DATA=true` (bật sẵn trên Render): tài khoản demo candidate/company, 13 kỹ năng, 5 tin tuyển dụng mẫu và một hồ sơ + cuộc trò chuyện mẫu và thông báo demo cho candidate/company; chạy lại không tạo trùng, đọc/xóa rồi seed lại cũng không hồi sinh thông báo demo. Tài khoản admin demo chỉ seed khi **không** phải production
 
 ## Kiến trúc
@@ -43,7 +44,7 @@ flowchart LR
         STATIC["File tĩnh của frontend<br/>(backend/static, phục vụ bởi FastAPI)"]
     end
 
-    DB[("PostgreSQL<br/>users · profiles · jobs/skills<br/>applications (+ snapshot CV)<br/>conversations/messages · admin_audit_logs · notifications<br/>saved_jobs · candidate_cvs (BYTEA)")]
+    DB[("PostgreSQL<br/>users · profiles · jobs/skills<br/>applications (+ snapshot CV)<br/>conversations/messages · admin_audit_logs · notifications<br/>permissions · admin_roles (RBAC)<br/>saved_jobs · candidate_cvs (BYTEA)")]
 
     SPA -->|"GET / (HTML/JS/CSS)"| STATIC
     SPA -->|"REST /api/* (Bearer JWT)"| API
@@ -257,9 +258,48 @@ Role `admin` tách biệt candidate/company; đăng ký công khai không tạo
 | `GET /api/admin/audit-logs` | Nhật ký hành động admin nhạy cảm |
 
 Frontend: `/admin`, `/admin/users`, `/admin/jobs`, `/admin/moderation`,
-`/admin/audit-logs` (responsive, xác nhận + lý do cho hành động nhạy
-cảm). Admin không sửa được nội dung tin nhắn của người dùng và không
+`/admin/roles`, `/admin/admins`, `/admin/audit-logs` (responsive, xác
+nhận + lý do cho hành động nhạy cảm; menu/nút chỉ hiện theo quyền).
+Admin không sửa được nội dung tin nhắn của người dùng và không
 tham gia chat qua API người tham gia.
+
+### Phân quyền RBAC cho admin (migration `0009`, local chưa deploy)
+
+Loại tài khoản chính vẫn là `candidate`/`company`/`admin`. RBAC chỉ
+áp cho tài khoản `admin`:
+
+- **Đúng một Super Admin** (`users.is_super_admin`, partial unique
+  index ở cả PostgreSQL/SQLite) **bypass mọi kiểm tra quyền**, không
+  cần role. Không khóa/xóa/hạ quyền được qua UI/API; chỉ Super Admin
+  hiện tại mới chuyển được cờ này cho admin active khác
+  (`POST /api/admin/admins/{id}/transfer-super-admin`, nguyên tử +
+  audit, luôn đúng một người). Migration/startup chọn admin active
+  cũ nhất làm Super Admin nếu chưa có, nên admin production sẵn có
+  giữ toàn quyền; admin phụ hiện hữu không tự được gán role.
+- **Admin thường bắt buộc có permission** qua role: bảng
+  `permissions` (18 quyền: `dashboard.view`, `users.view/lock/unlock`,
+  `jobs.view/close/reopen`, `moderation.view/view_chat`, `audit.view`,
+  `roles.view/create/update/delete/assign`,
+  `admins.view/create/update_roles`), `admin_roles`,
+  `admin_role_permissions` (một role nhiều quyền) và
+  `user_admin_roles` (một admin nhiều role); quyền hiệu lực là hợp
+  của mọi role, đọc từ DB mỗi request nên thu hồi có hiệu lực ngay
+  với token cũ. Thiếu quyền → 403 ở backend (không chỉ ẩn UI);
+  candidate/company 403, guest 401. Dashboard cần `dashboard.view`
+  và từng danh sách gần đây vẫn cần quyền xem riêng.
+- **Role hệ thống mẫu** (seed idempotent, không xóa/đổi slug được,
+  chỉ Super Admin sửa được): `viewer` (chỉ xem), `moderator` (kiểm
+  duyệt + đóng/mở tin + xem chat), `user_manager` (khóa/mở user),
+  `auditor` (nhật ký + metadata). Role tự tạo: xóa khi đang được gán
+  bị chặn 409; admin thường không cấp được quyền mình không có
+  (chống leo thang quyền) và không tự đổi role của chính mình.
+- API: `GET /api/admin/me/permissions`, `GET /api/admin/permissions`,
+  `GET/POST /api/admin/roles`, `GET/PATCH/DELETE /api/admin/roles/{id}`,
+  `GET/POST /api/admin/admins` (tạo admin phụ, mật khẩu tạm ≥12 ký tự,
+  không tạo Super Admin qua API này), `PUT /api/admin/admins/{id}/roles`.
+  Mọi thay đổi role/gán role/tạo admin/chuyển Super Admin đều ghi
+  audit log (không chứa mật khẩu/hash). Downgrade `0009` xóa toàn bộ
+  dữ liệu RBAC.
 
 ## Notifications (local, chưa deploy)
 
@@ -300,6 +340,53 @@ notification ngay. Connection manager/ticket vẫn ở bộ nhớ một
 instance như chat (restart thì client reconnect + refetch REST,
 không mất thông báo đã lưu).
 
+
+## Premium, ví và nạp tiền giả lập (migration `0010`, local chưa deploy)
+
+> **Quan trọng:** cổng thanh toán hiện tại là **mock/demo** — không thu
+> tiền thật, không nhập/lưu số thẻ. Kiến trúc `payment_orders` +
+> webhook ký HMAC sẵn sàng thay bằng VNPay/MoMo/Stripe sau này.
+
+| Gói | Giá | Quyền lợi chính |
+| --- | --- | --- |
+| Candidate Free | 0đ | Tìm kiếm cơ bản, nộp hồ sơ, chat |
+| Candidate Premium | 99.000đ/30 ngày | Tìm kiếm nâng cao (khoảng lương, ngày đăng, công ty, nhiều kỹ năng khớp any/all, sắp xếp relevance/match/lương), match score theo kỹ năng hồ sơ, lưu bộ lọc + thông báo job mới khớp, gợi ý job, huy hiệu Premium |
+| Company Free | 0đ | Tối đa **5 tin published đang active** cùng lúc |
+| Company Growth | 299.000đ/30 ngày | Quota **20 tin**, 3 lượt ghim Nổi bật 7 ngày |
+| Company Pro | 799.000đ/30 ngày | Quota **50 tin**, 15 lượt ghim Nổi bật 7 ngày |
+
+- **Ví + ledger:** mỗi user một ví VND nguyên; mọi cộng/trừ ghi
+  `wallet_transactions` bất biến (topup/purchase/refund/adjustment,
+  số dư sau giao dịch, idempotency key). Trừ ví bằng conditional
+  update chống double-spend; sửa sai bằng giao dịch đảo, không sửa
+  ledger cũ.
+- **Nạp tiền mock:** mệnh giá 50k/100k/200k/500k/1tr hoặc nhập
+  10k–10tr → tạo `payment_orders` pending (hết hạn 30 phút) →
+  checkout giả lập bấm thành công/thất bại/hủy. Chỉ chuyển
+  pending→paid mới cộng ví đúng một lần; callback trùng không cộng
+  hai lần, số tiền lấy từ đơn đã lưu không tin client.
+  `POST /api/payments/webhook` nhận callback ký HMAC-SHA256 khi đặt
+  `PAYMENT_WEBHOOK_SECRET`.
+- **Mua/gia hạn/nâng cấp:** trừ số dư ví, thiếu tiền trả 402 kèm
+  hướng dẫn nạp. Gia hạn cộng dồn ngày; nâng cấp Growth→Pro tính
+  chênh lệch theo thời gian còn lại, không mất ngày; hết hạn tự mất
+  quyền theo thời gian (không cần cron). Hủy tự gia hạn giữ quyền
+  đến ngày hết hạn.
+- **Enforce ở backend:** advanced search/saved search/recommendations
+  của candidate free trả `402 premium_required`; company vượt quota
+  khi tạo/đăng/mở lại tin trả `402 quota_exceeded` kèm used/limit
+  (draft vẫn tạo được, admin mở lại tin cũng tôn trọng quota). Tin
+  ghim Nổi bật ưu tiên đầu danh sách, hết 7 ngày tự hết.
+- **Admin billing:** permission `billing.view` (auditor được cấp sẵn),
+  `billing.manage`, `plans.manage`; Super Admin bypass. Trang
+  `/admin/billing`: doanh thu mock, đơn nạp, subscription, ví/giao
+  dịch, điều chỉnh ví có lý do, hủy/hoàn tiền subscription, sửa
+  giá/quota gói — mọi thao tác ghi audit log.
+- **Demo local:** khi `SEED_DEMO_DATA=true` ở môi trường
+  dev/local/test, candidate/company demo được cộng một lần 500.000đ
+  mock vào ví để thử mua Premium; production không tự cấp.
+  Trên bản demo công khai, người dùng tự nạp mock tại `/wallet`.
+
 ## Chạy test
 
 ```bash
@@ -307,7 +394,7 @@ cd backend
 pytest
 ```
 
-Test dùng SQLite in-memory nên không cần PostgreSQL đang chạy (68 test).
+Test dùng SQLite in-memory nên không cần PostgreSQL đang chạy (79 test).
 Frontend kiểm chứng bằng `cd frontend && npm ci && npm run build`.
 Cả hai bước này, cộng một job build Docker image, cũng là nội dung của GitHub Actions CI
 (`.github/workflows/ci.yml`, trigger push/PR vào `main`, Python 3.12 +
@@ -385,14 +472,16 @@ chưa phải production.
 
 ## Gợi ý bullet cho CV
 
-Số liệu dưới đây lấy từ code/test đã chạy thật ở local (68 test backend
+Số liệu dưới đây lấy từ code/test đã chạy thật ở local (79 test backend
 pass, 63 REST operation theo OpenAPI + 2 WebSocket endpoint, 8 migration
 Alembic `0001`–`0008`):
 
 - "Xây dựng HireHub — nền tảng tuyển dụng fullstack (React, FastAPI, PostgreSQL) với 2 vai trò candidate/company, phân quyền JWT + Argon2, rate limiting cho auth/nộp hồ sơ/upload CV, tìm kiếm/lọc/phân trang việc làm, nộp hồ sơ theo state machine trạng thái, lưu việc và dashboard cho cả hai phía."
 - "Thiết kế upload CV PDF (validate cấu trúc thật bằng pypdf, giới hạn 2 MB) lưu trong PostgreSQL do filesystem Render ephemeral, snapshot CV theo từng hồ sơ ứng tuyển để công ty luôn tải đúng bản đã nộp; chống nộp trùng bằng unique constraint ở tầng DB."
+- "Thiết kế RBAC cho admin (một Super Admin bypass mọi kiểm tra quyền với partial unique index, admin thường kiểm tra permission theo nhiều role — một role nhiều quyền/một admin nhiều role, thu hồi quyền hiệu lực ngay, chống leo thang quyền và audit mọi thay đổi role)."
 - "Thiết kế chat realtime bằng WebSocket gắn với từng hồ sơ ứng tuyển (ticket xác thực một lần không lộ token trong URL, typing/presence/read receipt, reconnect đồng bộ lịch sử, chống trùng bằng client_message_id), màn quản trị admin với audit log/kiểm duyệt có lý do, và notifications bền trong DB đẩy realtime sau commit với dedupe/gộp thông báo chat theo conversation."
-- "Viết 68 test backend bằng pytest, đóng gói Docker Compose, deploy demo công khai trên Render kèm seed data/tài khoản demo; GitHub Actions CI chạy pytest + build frontend + Docker build và đã xanh trên GitHub."
+- "Thiết kế hệ thống Premium/wallet với ledger bất biến và idempotency chống cộng/trừ tiền hai lần, checkout mock + webhook ký HMAC sẵn sàng thay provider thật, entitlement/quota/boost enforce ở backend và admin billing theo RBAC kèm audit."
+- "Viết 87 test backend bằng pytest, đóng gói Docker Compose, deploy demo công khai trên Render kèm seed data/tài khoản demo; GitHub Actions CI chạy pytest + build frontend + Docker build và đã xanh trên GitHub."
 
 ## Hướng phát triển
 

@@ -26,6 +26,11 @@ const AdminModerationPage = lazy(
   () => import("./pages/admin/AdminModerationPage"),
 );
 const AdminAuditPage = lazy(() => import("./pages/admin/AdminAuditPage"));
+const AdminRolesPage = lazy(() => import("./pages/admin/AdminRolesPage"));
+const AdminAdminsPage = lazy(() => import("./pages/admin/AdminAdminsPage"));
+const AdminBillingPage = lazy(() => import("./pages/admin/AdminBillingPage"));
+const PremiumPage = lazy(() => import("./pages/PremiumPage"));
+const WalletPage = lazy(() => import("./pages/WalletPage"));
 
 function candidatePage(element) {
   return <ProtectedRoute role="candidate">{element}</ProtectedRoute>;
@@ -87,9 +92,31 @@ export default function App() {
           element={adminPage(<AdminUsersPage />)}
         />
         <Route path="admin/jobs" element={adminPage(<AdminJobsPage />)} />
+        <Route path="admin/billing" element={adminPage(<AdminBillingPage />)} />
+        <Route
+          path="premium"
+          element={
+            <ProtectedRoute role={["candidate", "company"]}>
+              <PremiumPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="wallet"
+          element={
+            <ProtectedRoute role={["candidate", "company"]}>
+              <WalletPage />
+            </ProtectedRoute>
+          }
+        />
         <Route
           path="admin/moderation"
           element={adminPage(<AdminModerationPage />)}
+        />
+        <Route path="admin/roles" element={adminPage(<AdminRolesPage />)} />
+        <Route
+          path="admin/admins"
+          element={adminPage(<AdminAdminsPage />)}
         />
         <Route
           path="admin/audit-logs"

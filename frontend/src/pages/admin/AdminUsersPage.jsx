@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { fetchAdminUsers, setAdminUserActive } from "../../api/admin";
 import {
   AdminError,
+  AdminForbidden,
   AdminLoading,
   AdminPageHeader,
   AdminPagination,
@@ -19,7 +20,7 @@ const ROLE_LABELS = {
 };
 
 export default function AdminUsersPage() {
-  const { user: currentAdmin } = useAuth();
+  const { user: currentAdmin, hasPermission } = useAuth();
   const queryClient = useQueryClient();
   const [search, setSearch] = useState("");
   const [role, setRole] = useState("");
@@ -29,7 +30,9 @@ export default function AdminUsersPage() {
   const [errorMessage, setErrorMessage] = useState("");
   const [confirmTarget, setConfirmTarget] = useState(null);
 
+  const canView = hasPermission("users.view");
   const usersQuery = useQuery({
+    enabled: canView,
     queryKey: ["admin-users", search, role, activeFilter, page],
     queryFn: () =>
       fetchAdminUsers({
@@ -81,6 +84,7 @@ export default function AdminUsersPage() {
         description="Tìm kiếm, lọc theo vai trò/trạng thái và khóa hoặc mở khóa tài khoản."
       />
 
+      {!canView && <AdminForbidden permission="users.view" />}
       {notice && (
         <p className="mt-5 rounded-lg bg-emerald-50 px-4 py-3 text-sm text-emerald-700">
           {notice}
@@ -158,7 +162,11 @@ export default function AdminUsersPage() {
           <div className="mt-6 space-y-3">
             {usersQuery.data.items.map((user) => {
               const isSelf = user.id === currentAdmin?.id;
-              const canLock = user.is_active && !isSelf && user.role !== "admin";
+              const canLock =
+                user.is_active &&
+                !isSelf &&
+                user.role !== "admin" &&
+                hasPermission("users.lock");
               return (
                 <article
                   key={user.id}
@@ -179,6 +187,7 @@ export default function AdminUsersPage() {
                       </p>
                       <p className="mt-1 break-words text-xs text-slate-500">
                         {ROLE_LABELS[user.role] ?? user.role}
+                        {user.is_super_admin ? " · Super Admin" : ""}
                         {user.company_name ? ` · ${user.company_name}` : ""}
                         {user.headline ? ` · ${user.headline}` : ""} · Tạo{" "}
                         {formatAdminDate(user.created_at)} · Hồ sơ{" "}
@@ -216,8 +225,9 @@ export default function AdminUsersPage() {
                     ) : (
                       <button
                         type="button"
+                        disabled={!hasPermission("users.unlock")}
                         onClick={() => setConfirmTarget(user)}
-                        className="min-h-11 w-full rounded-lg bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-700 sm:w-auto"
+                        className="min-h-11 w-full rounded-lg bg-emerald-50 disabled:opacity-50 px-4 py-2.5 text-sm font-medium text-emerald-700 sm:w-auto"
                       >
                         Mở khóa
                       </button>

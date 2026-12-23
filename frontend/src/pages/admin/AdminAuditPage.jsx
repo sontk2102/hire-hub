@@ -3,20 +3,25 @@ import { useEffect, useState } from "react";
 import { fetchAdminAuditLogs } from "../../api/admin";
 import {
   AdminError,
+  AdminForbidden,
   AdminLoading,
   AdminPageHeader,
   AdminPagination,
   formatAdminDate,
 } from "../../components/admin/AdminUI";
+import { useAuth } from "../../features/auth/AuthContext";
 
 const PAGE_SIZE = 20;
 
 export default function AdminAuditPage() {
+  const { hasPermission } = useAuth();
+  const canView = hasPermission("audit.view");
   const [action, setAction] = useState("");
   const [targetType, setTargetType] = useState("");
   const [page, setPage] = useState(1);
 
   const logsQuery = useQuery({
+    enabled: canView,
     queryKey: ["admin-audit-logs", action, targetType, page],
     queryFn: () =>
       fetchAdminAuditLogs({
@@ -41,6 +46,7 @@ export default function AdminAuditPage() {
         title="Nhật ký quản trị"
         description="Mọi hành động nhạy cảm của admin đều được ghi lại: khóa/mở tài khoản, đóng/mở tin và xem nội dung chat để kiểm duyệt."
       />
+      {!canView && <AdminForbidden permission="audit.view" />}
 
       <div className="mt-6 grid gap-3 sm:grid-cols-2">
         <label className="text-sm font-medium">

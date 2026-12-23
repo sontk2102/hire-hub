@@ -7,7 +7,7 @@ import { useAuth } from "../features/auth/AuthContext";
 import { NotificationsProvider } from "../features/notifications/NotificationsContext";
 
 export default function MainLayout() {
-  const { user, logout } = useAuth();
+  const { user, logout, hasPermission } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -32,25 +32,43 @@ export default function MainLayout() {
     navigate("/");
   }
 
+  const adminLinks = [
+    { to: "/admin", label: "Quản trị", permission: "dashboard.view" },
+    { to: "/admin/users", label: "Người dùng", permission: "users.view" },
+    { to: "/admin/jobs", label: "Tin tuyển dụng", permission: "jobs.view" },
+    {
+      to: "/admin/moderation",
+      label: "Hồ sơ & chat",
+      permission: "moderation.view",
+    },
+    { to: "/admin/roles", label: "Role & quyền", permission: "roles.view" },
+    { to: "/admin/admins", label: "Admin", permission: "admins.view" },
+    { to: "/admin/billing", label: "Thanh toán", permission: "billing.view" },
+    { to: "/admin/audit-logs", label: "Nhật ký", permission: "audit.view" },
+  ].filter((link) => hasPermission(link.permission));
+  // An admin with no permissions still gets the /admin entry so
+  // they see the "not granted yet" notice instead of a dead end.
+  if (user?.role === "admin" && adminLinks.length === 0) {
+    adminLinks.push({ to: "/admin", label: "Quản trị" });
+  }
+
   const roleLinks =
     user?.role === "admin"
-      ? [
-          { to: "/admin", label: "Quản trị" },
-          { to: "/admin/users", label: "Người dùng" },
-          { to: "/admin/jobs", label: "Tin tuyển dụng" },
-          { to: "/admin/moderation", label: "Hồ sơ & chat" },
-          { to: "/admin/audit-logs", label: "Nhật ký" },
-        ]
+      ? adminLinks
       : user?.role === "company"
         ? [
             { to: "/company/dashboard", label: "Dashboard" },
             { to: "/company/jobs", label: "Tin của tôi" },
+            { to: "/premium", label: "Premium" },
+            { to: "/wallet", label: "Ví" },
             { to: "/messages", label: "Tin nhắn", badge: unreadCount },
           ]
         : user?.role === "candidate"
           ? [
               { to: "/candidate/applications", label: "Hồ sơ ứng tuyển" },
               { to: "/candidate/saved-jobs", label: "Việc đã lưu" },
+              { to: "/premium", label: "Premium" },
+              { to: "/wallet", label: "Ví" },
               { to: "/messages", label: "Tin nhắn", badge: unreadCount },
             ]
           : [];
@@ -105,7 +123,7 @@ export default function MainLayout() {
           {user ? (
             <div className="hidden items-center gap-4 text-sm font-medium md:flex lg:gap-5">
               <span className="hidden max-w-44 truncate text-slate-500 lg:inline">
-                {user.full_name} ({user.role})
+                {user.full_name} ({user.is_super_admin ? "super admin" : user.role})
               </span>
               <button
                 onClick={handleLogout}
@@ -157,7 +175,12 @@ export default function MainLayout() {
             <div className="mx-auto flex w-full max-w-6xl flex-col gap-1 text-[15px] font-medium">
               {user && (
                 <p className="break-words px-3 py-2 text-sm font-normal text-slate-500">
-                  {user.full_name} ({user.role})
+                  {user.full_name} ({user.is_super_admin ? "super admin" : user.role})
+                  {user.is_premium && (
+                    <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                      PREMIUM
+                    </span>
+                  )}
                   <span className="block break-all">{user.email}</span>
                 </p>
               )}

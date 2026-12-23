@@ -55,8 +55,19 @@ export function AuthProvider({ children }) {
     setUser(null);
   }
 
+  // RBAC: super admin bypasses every permission; regular admins
+  // need the code in their effective permissions (from /auth/me).
+  // The backend re-checks on every request regardless.
+  function hasPermission(code) {
+    if (!user || user.role !== "admin") return false;
+    if (user.is_super_admin) return true;
+    return (user.permissions ?? []).includes(code);
+  }
+
   return (
-    <AuthContext.Provider value={{ user, loading, login, logout }}>
+    <AuthContext.Provider
+      value={{ user, loading, login, logout, hasPermission }}
+    >
       {children}
     </AuthContext.Provider>
   );

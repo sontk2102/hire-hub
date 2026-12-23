@@ -139,6 +139,12 @@ class JobResponse(BaseModel):
     status: JobStatus
     application_deadline: date | None
     skills: list[SkillResponse]
+    is_featured: bool = False
+    featured_until: datetime | None = None
+    company_is_premium: bool = False
+    match_score: int | None = None
+    matched_skills: list[str] = []
+    missing_skills: list[str] = []
     created_at: datetime
     updated_at: datetime
 

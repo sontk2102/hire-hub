@@ -133,7 +133,7 @@ def _has_cv_ids(db: Session, candidate_ids: set[int]) -> set[int]:
     )
 
 
-def _to_response(application: Application) -> ApplicationResponse:
+def _to_response(application: Application, db: Session | None = None) -> ApplicationResponse:
     profile = application.candidate.candidate_profile
     return ApplicationResponse(
         id=application.id,
@@ -154,6 +154,11 @@ def _to_response(application: Application) -> ApplicationResponse:
             email=application.candidate.email,
             headline=profile.headline if profile else None,
             location=profile.location if profile else None,
+            is_premium=(
+                __import__("app.services.billing_service", fromlist=["is_premium"]).is_premium(db, application.candidate)
+                if db is not None else False
+            ),
+            skills=[skill.name for skill in profile.skills] if profile else [],
         ),
         created_at=application.created_at,
         updated_at=application.updated_at,
@@ -163,7 +168,7 @@ def _to_response(application: Application) -> ApplicationResponse:
 def _responses(
     db: Session, applications: list[Application]
 ) -> list[ApplicationResponse]:
-    return [_to_response(a) for a in applications]
+    return [_to_response(a, db) for a in applications]
 
 
 def _paginate_applications(db: Session, query, page: int, page_size: int):

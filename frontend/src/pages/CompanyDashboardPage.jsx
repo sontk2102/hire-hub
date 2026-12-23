@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { fetchCompanyDashboard } from "../api/applications";
+import { fetchPremiumMe } from "../api/billing";
 import ApplicationStatusBadge, {
   APPLICATION_STATUS_LABELS,
 } from "../components/ApplicationStatus";
@@ -20,6 +21,10 @@ export default function CompanyDashboardPage() {
   const dashboardQuery = useQuery({
     queryKey: ["company-dashboard"],
     queryFn: fetchCompanyDashboard,
+  });
+  const premiumQuery = useQuery({
+    queryKey: ["premium-me"],
+    queryFn: fetchPremiumMe,
   });
 
   if (dashboardQuery.isLoading) {
@@ -67,6 +72,39 @@ export default function CompanyDashboardPage() {
           + Đăng tin mới
         </Link>
       </div>
+
+      {premiumQuery.data && (
+        <div className="mt-6 rounded-3xl bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap justify-between gap-2">
+            <p className="font-semibold">
+              Gói {premiumQuery.data.plan_name ?? "Free"}
+              {premiumQuery.data.is_premium && (
+                <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                  PREMIUM
+                </span>
+              )}
+            </p>
+            <Link to="/premium" className="text-sm font-medium text-indigo-600 hover:underline">
+              Nạp tiền / nâng cấp →
+            </Link>
+          </div>
+          <p className="mt-2 text-sm text-slate-600">
+            Quota tin đang đăng: {premiumQuery.data.job_quota_used}/
+            {premiumQuery.data.job_quota_limit} · Còn{" "}
+            {premiumQuery.data.featured_credits_remaining} lượt ghim Nổi bật
+            {premiumQuery.data.expires_at &&
+              ` · Hết hạn ${new Date(premiumQuery.data.expires_at).toLocaleDateString("vi-VN")}`}
+          </p>
+          <div className="mt-3 h-2 overflow-hidden rounded-full bg-slate-200">
+            <div
+              className="h-full bg-indigo-600"
+              style={{
+                width: `${Math.min(100, (premiumQuery.data.job_quota_used / Math.max(1, premiumQuery.data.job_quota_limit)) * 100)}%`,
+              }}
+            />
+          </div>
+        </div>
+      )}
 
       <div className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <StatCard label="Tổng tin tuyển dụng" value={dashboard.total_jobs}>

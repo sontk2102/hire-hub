@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models.user import UserRole
@@ -45,3 +47,13 @@ class UserResponse(BaseModel):
     full_name: str
     role: UserRole
     is_active: bool
+    # RBAC summary for admins (empty/false for candidate/company).
+    # The backend re-checks permissions from the DB on every
+    # request; this is only for rendering the UI.
+    is_super_admin: bool = False
+    admin_roles: list[str] = []
+    permissions: list[str] = []
+    is_premium: bool = False
+    premium_plan_slug: str | None = None
+    premium_expires_at: datetime | None = None
+    wallet_balance_vnd: int = 0

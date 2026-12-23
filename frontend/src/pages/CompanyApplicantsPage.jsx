@@ -157,6 +157,11 @@ export default function CompanyApplicantsPage() {
                         className="break-words font-semibold hover:text-indigo-600"
                       >
                         {application.candidate.full_name}
+                        {application.candidate.is_premium && (
+                          <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                            PREMIUM
+                          </span>
+                        )}
                       </Link>
                       <p className="mt-1 break-words text-sm text-slate-600">
                         {application.candidate.email}

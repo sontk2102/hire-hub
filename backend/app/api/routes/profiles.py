@@ -11,6 +11,7 @@ from app.schemas.profile import (
     CompanyProfileUpdate,
 )
 from app.services.profile_service import (
+    candidate_profile_response,
     get_or_create_candidate_profile,
     get_or_create_company,
     update_candidate_profile,
@@ -25,7 +26,7 @@ def read_candidate_profile(
     current_user: User = Depends(require_role(UserRole.CANDIDATE)),
     db: Session = Depends(get_db),
 ):
-    return get_or_create_candidate_profile(db, current_user)
+    return candidate_profile_response(db, get_or_create_candidate_profile(db, current_user))
 
 
 @router.patch("/candidate/profile", response_model=CandidateProfileResponse)
@@ -34,7 +35,7 @@ def patch_candidate_profile(
     current_user: User = Depends(require_role(UserRole.CANDIDATE)),
     db: Session = Depends(get_db),
 ):
-    return update_candidate_profile(db, current_user, data)
+    return candidate_profile_response(db, update_candidate_profile(db, current_user, data))
 
 
 @router.get("/company/profile", response_model=CompanyProfileResponse)

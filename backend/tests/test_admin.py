@@ -13,6 +13,11 @@ from tests.test_jobs import create_job, register_and_login
 
 def make_admin(client, email="admin@example.com"):
     with TestingSessionLocal() as db:
+        # First admin in a test becomes the super admin (bypass);
+        # later admins are regular RBAC admins with no roles.
+        super_exists = db.scalar(
+            select(User.id).where(User.is_super_admin.is_(True))
+        )
         db.add(
             User(
                 email=email,
@@ -20,6 +25,7 @@ def make_admin(client, email="admin@example.com"):
                 full_name="Admin Test",
                 role=UserRole.ADMIN,
                 is_active=True,
+                is_super_admin=super_exists is None,
             )
         )
         db.commit()

@@ -59,10 +59,27 @@ export default function JobCard({ job }) {
           </Link>
           <p className="mt-1 break-words text-sm text-slate-600">
             {job.company.name} · {job.location}
+            {job.company_is_premium && (
+              <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                PREMIUM
+              </span>
+            )}
           </p>
         </div>
-        <span className="shrink-0 rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">
-          {JOB_TYPE_LABELS[job.job_type] ?? job.job_type}
+        <span className="flex shrink-0 flex-col items-end gap-1">
+          <span className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700">
+            {JOB_TYPE_LABELS[job.job_type] ?? job.job_type}
+          </span>
+          {job.is_featured && (
+            <span className="rounded-full bg-amber-500 px-3 py-1 text-xs font-bold text-white">
+              ★ Nổi bật
+            </span>
+          )}
+          {job.match_score != null && (
+            <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-bold text-emerald-800">
+              Phù hợp {job.match_score}%
+            </span>
+          )}
         </span>
       </div>
 
@@ -91,6 +108,18 @@ export default function JobCard({ job }) {
             ` · Hạn nộp ${formatDate(job.application_deadline)}`}
         </span>
       </div>
+      {job.match_score != null && (job.matched_skills?.length > 0 || job.missing_skills?.length > 0) && (
+        <p className="mt-3 break-words text-xs text-slate-600">
+          {job.matched_skills?.length > 0 && (
+            <span className="text-emerald-700">
+              Khớp: {job.matched_skills.join(", ")}.{" "}
+            </span>
+          )}
+          {job.missing_skills?.length > 0 && (
+            <span>Còn thiếu: {job.missing_skills.join(", ")}.</span>
+          )}
+        </p>
+      )}
       <div className="mt-4 flex sm:justify-end">
         <SaveJobButton jobId={job.id} />
       </div>

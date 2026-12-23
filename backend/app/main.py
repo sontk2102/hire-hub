@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from app.api.routes import (
     admin,
     applications,
+    billing,
     auth,
     chat,
     health,
@@ -27,6 +28,16 @@ async def lifespan(_app: FastAPI):
     from app.db.session import SessionLocal
 
     with SessionLocal() as db:
+        # RBAC catalog + system roles + single super admin. Runs
+        # before env/demo admin bootstrap so those become super
+        # only when no super admin exists yet.
+        from app.services.rbac_service import ensure_rbac_seed
+
+        ensure_rbac_seed(db)
+
+        from app.services.billing_service import ensure_plans
+
+        ensure_plans(db)
         if settings.admin_email and settings.admin_password:
             from app.services.admin_service import ensure_admin_from_env
 
@@ -129,6 +140,7 @@ app.include_router(applications.router, prefix="/api")
 app.include_router(chat.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
 app.include_router(notifications.router, prefix="/api")
+app.include_router(billing.router, prefix="/api")
 
 # In the single-service deployment (see root Dockerfile) the built React
 # app is copied into backend/static and served by FastAPI itself, so the

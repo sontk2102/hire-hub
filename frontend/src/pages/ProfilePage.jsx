@@ -8,6 +8,7 @@ import { useAuth } from "../features/auth/AuthContext";
 const FIELDS = {
   candidate: [
     { name: "headline", label: "Tiêu đề nghề nghiệp", placeholder: "Fullstack Developer" },
+    { name: "skills", label: "Kỹ năng (cách nhau dấu phẩy, dùng tính điểm phù hợp Premium)", placeholder: "React, Python, PostgreSQL" },
     { name: "location", label: "Địa điểm", placeholder: "TP. Hồ Chí Minh" },
     { name: "resume_url", label: "Link CV online (tùy chọn)", placeholder: "https://..." },
     { name: "bio", label: "Giới thiệu", textarea: true },
@@ -37,7 +38,14 @@ export default function ProfilePage() {
   useEffect(() => {
     if (data) {
       reset(
-        Object.fromEntries(fields.map((field) => [field.name, data[field.name] ?? ""])),
+        Object.fromEntries(
+          fields.map((field) => [
+            field.name,
+            field.name === "skills"
+              ? (data.skills ?? []).join(", ")
+              : (data[field.name] ?? ""),
+          ]),
+        ),
       );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -48,7 +56,12 @@ export default function ProfilePage() {
       updateProfile(
         user.role,
         Object.fromEntries(
-          Object.entries(values).map(([key, value]) => [key, value.trim() || null]),
+          Object.entries(values).map(([key, value]) => [
+            key,
+            key === "skills"
+              ? value.split(",").map((v) => v.trim()).filter(Boolean)
+              : value.trim() || null,
+          ]),
         ),
       ),
     onSuccess: () => {
@@ -83,6 +96,11 @@ export default function ProfilePage() {
       </h1>
       <p className="mt-1 break-all text-sm text-slate-500">
         {user.full_name} · {user.email}
+        {data?.is_premium && (
+          <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+            PREMIUM
+          </span>
+        )}
       </p>
 
       {fields.map((field) => (

@@ -80,6 +80,11 @@ export default function CompanyApplicationDetailPage() {
         <div className="min-w-0">
           <h1 className="break-words text-2xl font-bold sm:text-3xl">
             {application.candidate.full_name}
+                        {application.candidate.is_premium && (
+                          <span className="ml-2 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                            PREMIUM
+                          </span>
+                        )}
           </h1>
           <p className="mt-2 break-words text-slate-600">
             Ứng tuyển vị trí “{application.job.title}” ·{" "}

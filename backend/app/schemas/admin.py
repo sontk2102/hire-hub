@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.models.application import ApplicationStatus
 from app.models.job import JobStatus
@@ -54,6 +54,7 @@ class AdminUserResponse(BaseModel):
     full_name: str
     role: UserRole
     is_active: bool
+    is_super_admin: bool = False
     company_name: str | None = None
     headline: str | None = None
     applications_count: int = 0
@@ -190,3 +191,109 @@ class AdminAuditLogListResponse(BaseModel):
     total: int
     page: int
     page_size: int
+
+
+# --------------------------------------------------------------------- RBAC
+
+
+class PermissionResponse(BaseModel):
+    id: int
+    code: str
+    name: str
+    description: str | None = None
+    group: str
+
+
+class AdminRoleSummary(BaseModel):
+    id: int
+    slug: str
+    name: str
+    is_system: bool
+
+
+class AdminRoleResponse(BaseModel):
+    id: int
+    slug: str
+    name: str
+    description: str | None = None
+    is_system: bool
+    permissions: list[PermissionResponse]
+    permission_codes: list[str]
+    users_count: int = 0
+    created_at: datetime
+    updated_at: datetime
+
+
+class AdminRoleCreate(BaseModel):
+    slug: str = Field(min_length=2, max_length=64)
+    name: str = Field(min_length=1, max_length=255)
+    description: str | None = Field(default=None, max_length=2000)
+    permission_codes: list[str] = Field(default_factory=list, max_length=100)
+
+    @field_validator("name")
+    @classmethod
+    def name_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Name must not be empty")
+        return value
+
+
+class AdminRoleUpdate(BaseModel):
+    slug: str | None = Field(default=None, min_length=2, max_length=64)
+    name: str | None = Field(default=None, min_length=1, max_length=255)
+    description: str | None = Field(default=None, max_length=2000)
+    permission_codes: list[str] | None = Field(
+        default=None, max_length=100
+    )
+
+    @field_validator("name")
+    @classmethod
+    def name_must_not_be_blank(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            raise ValueError("Name must not be empty")
+        return value
+
+
+class AdminAccountResponse(BaseModel):
+    id: int
+    email: str
+    full_name: str
+    is_active: bool
+    is_super_admin: bool
+    roles: list[AdminRoleSummary]
+    permissions: list[str]
+    created_at: datetime
+    updated_at: datetime
+
+
+class AdminAccountCreate(BaseModel):
+    email: EmailStr
+    full_name: str = Field(min_length=1, max_length=255)
+    # Temporary password set by the creating admin; hashed at rest,
+    # never echoed back or audit-logged.
+    password: str = Field(min_length=12, max_length=128)
+    role_ids: list[int] = Field(default_factory=list, max_length=100)
+
+    @field_validator("full_name")
+    @classmethod
+    def full_name_must_not_be_blank(cls, value: str) -> str:
+        value = value.strip()
+        if not value:
+            raise ValueError("Full name must not be empty")
+        return value
+
+
+class AdminRolesUpdate(BaseModel):
+    role_ids: list[int] = Field(default_factory=list, max_length=100)
+
+
+class AdminMePermissionsResponse(BaseModel):
+    user_id: int
+    email: str
+    is_super_admin: bool
+    roles: list[AdminRoleSummary]
+    permissions: list[str]

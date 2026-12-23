@@ -49,5 +49,40 @@ def login(data: LoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
 
 
 @router.get("/me", response_model=UserResponse)
-def read_current_user(current_user: User = Depends(get_current_user)) -> User:
-    return current_user
+def read_current_user(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> UserResponse:
+    # Include the RBAC summary so the frontend can render admin
+    # menus/buttons. Authorization itself is re-checked from the
+    # DB on every admin request, never trusted from this payload.
+    from app.models.user import UserRole
+    from app.services import rbac_service
+
+    admin_roles: list[str] = []
+    permissions: list[str] = []
+    if current_user.role == UserRole.ADMIN:
+        admin_roles = [
+            role.slug
+            for role in rbac_service.get_user_admin_roles(db, current_user)
+        ]
+        permissions = sorted(
+            rbac_service.effective_permissions(db, current_user)
+        )
+    from app.services import billing_service
+
+    premium = billing_service.premium_me(db, current_user)
+    return UserResponse(
+        id=current_user.id,
+        email=current_user.email,
+        full_name=current_user.full_name,
+        role=current_user.role,
+        is_active=current_user.is_active,
+        is_super_admin=current_user.is_super_admin,
+        admin_roles=admin_roles,
+        permissions=permissions,
+        is_premium=premium.is_premium,
+        premium_plan_slug=premium.plan_slug,
+        premium_expires_at=premium.expires_at,
+        wallet_balance_vnd=premium.wallet_balance_vnd,
+    )

@@ -2,6 +2,9 @@
 metadata, audited message viewing, and the audit log itself.
 
 Safety rules:
+- RBAC: exactly one super admin bypasses permission checks; every
+  other admin needs permissions from assigned roles (enforced in
+  the routes via require_permission, backed by rbac_service).
 - Admins cannot lock themselves, and admin accounts cannot be
   locked through the UI at all (prevents accidental lockout of the
   last admin; remove admin access via env/DB instead).
@@ -61,6 +64,9 @@ def ensure_admin_from_env(db: Session) -> User | None:
     Creates the account only if the email is unused. An existing
     candidate/company with that email is never silently promoted,
     and an existing admin's password is never reset from env.
+
+    RBAC: the env admin becomes the super admin only when no super
+    admin exists yet; it never creates a second super admin.
     """
     if not settings.admin_email or not settings.admin_password:
         return None
@@ -81,13 +87,26 @@ def ensure_admin_from_env(db: Session) -> User | None:
                 "or resetting its password from env",
                 email,
             )
+            return existing
+        if not existing.is_super_admin:
+            from app.services import rbac_service
+
+            # Promotes the oldest active admin (usually this one)
+            # only when no super admin exists yet.
+            rbac_service.ensure_super_admin(db)
+            db.commit()
+            db.refresh(existing)
         return existing
+    super_exists = db.scalar(
+        select(User.id).where(User.is_super_admin.is_(True))
+    )
     admin = User(
         email=email,
         password_hash=hash_password(settings.admin_password),
         full_name=settings.admin_full_name.strip() or "HireHub Admin",
         role=UserRole.ADMIN,
         is_active=True,
+        is_super_admin=super_exists is None,
     )
     db.add(admin)
     db.flush()
@@ -98,7 +117,7 @@ def ensure_admin_from_env(db: Session) -> User | None:
         "user",
         admin.id,
         reason="Created from ADMIN_EMAIL/ADMIN_PASSWORD on startup",
-        details={"email": email},
+        details={"email": email, "is_super_admin": admin.is_super_admin},
     )
     try:
         db.commit()
@@ -157,6 +176,7 @@ def _user_response(
         full_name=user.full_name,
         role=user.role,
         is_active=user.is_active,
+        is_super_admin=user.is_super_admin,
         company_name=user.company.name if user.company else None,
         headline=(
             user.candidate_profile.headline
@@ -315,7 +335,24 @@ def _paginate(db: Session, query, id_column, page: int, page_size: int):
 # ------------------------------------------------------------------ dashboard
 
 
-def dashboard(db: Session) -> AdminDashboardResponse:
+def dashboard(
+    db: Session, admin: User | None = None
+) -> AdminDashboardResponse:
+    # Aggregate counts need dashboard.view (route dependency).
+    # Recent-item lists additionally need their own view
+    # permission so the dashboard cannot bypass users/jobs/
+    # moderation/audit restrictions. Super admin sees everything.
+    if admin is None:
+        allowed = {
+            "users.view",
+            "jobs.view",
+            "moderation.view",
+            "audit.view",
+        }
+    else:
+        from app.services import rbac_service
+
+        allowed = rbac_service.effective_permissions(db, admin)
     recent_users = list(
         db.scalars(
             select(User)
@@ -397,16 +434,32 @@ def dashboard(db: Session) -> AdminDashboardResponse:
             .where(Message.read_at.is_(None))
         )
         or 0,
-        recent_users=_users_with_counts(db, recent_users),
-        recent_jobs=[
-            _job_response(job, job_application_counts.get(job.id, 0))
-            for job in recent_jobs
-        ],
-        recent_applications=[
-            _application_response(application)
-            for application in recent_applications
-        ],
-        recent_audit_logs=[_audit_response(log) for log in recent_audit],
+        recent_users=(
+            _users_with_counts(db, recent_users)
+            if "users.view" in allowed
+            else []
+        ),
+        recent_jobs=(
+            [
+                _job_response(job, job_application_counts.get(job.id, 0))
+                for job in recent_jobs
+            ]
+            if "jobs.view" in allowed
+            else []
+        ),
+        recent_applications=(
+            [
+                _application_response(application)
+                for application in recent_applications
+            ]
+            if "moderation.view" in allowed
+            else []
+        ),
+        recent_audit_logs=(
+            [_audit_response(log) for log in recent_audit]
+            if "audit.view" in allowed
+            else []
+        ),
     )
 
 
@@ -470,6 +523,10 @@ def set_user_active(
         raise AdminNotFoundError(user_id)
     if user.id == admin.id:
         raise AdminStateError("You cannot lock your own account")
+    if user.is_super_admin and not is_active:
+        raise AdminStateError(
+            "The super admin account cannot be locked"
+        )
     if user.role == UserRole.ADMIN and not is_active:
         raise AdminStateError(
             "Admin accounts cannot be locked from the admin area"
@@ -661,6 +718,18 @@ def set_job_status(
             "This job's application deadline has passed; extend it "
             "before reopening"
         )
+    if job.status == JobStatus.CLOSED and status == JobStatus.PUBLISHED:
+        # Admin reopen still respects the company's plan quota.
+        from app.services import billing_service
+
+        try:
+            billing_service.ensure_company_can_publish(db, job.company.owner)
+        except billing_service.QuotaExceededError as exc:
+            raise AdminStateError(
+                "Công ty đã đạt giới hạn số tin đang đăng của gói "
+                f"hiện tại ({exc.extra.get('used')}/{exc.extra.get('limit')}); "
+                "không thể mở lại tin cho đến khi nâng cấp hoặc đóng tin khác"
+            ) from exc
     pending: list[PendingNotificationEvent] = []
     if job.status != status:
         previous = job.status
@@ -744,6 +813,13 @@ def set_job_status(
             )
             if event is not None:
                 pending.append(event)
+            if reopened:
+                from app.services import job_service
+
+                db.refresh(job)
+                pending.extend(
+                    job_service.notify_saved_search_matches(db, job, admin)
+                )
             db.commit()
     events = notification_service.materialize_events(db, pending)
     return get_job(db, job_id), events

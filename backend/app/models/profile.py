@@ -1,14 +1,22 @@
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Table, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db.base import Base
 from app.models.user import User, utcnow
 
 if TYPE_CHECKING:
-    from app.models.job import Job
+    from app.models.job import Job, Skill
+
+
+candidate_skills = Table(
+    "candidate_skills",
+    Base.metadata,
+    Column("candidate_profile_id", Integer, ForeignKey("candidate_profiles.id", ondelete="CASCADE"), primary_key=True),
+    Column("skill_id", Integer, ForeignKey("skills.id", ondelete="CASCADE"), primary_key=True, index=True),
+)
 
 
 class CandidateProfile(Base):
@@ -30,6 +38,9 @@ class CandidateProfile(Base):
     )
 
     user: Mapped[User] = relationship(back_populates="candidate_profile")
+    skills: Mapped[list["Skill"]] = relationship(
+        secondary=candidate_skills, order_by="Skill.name"
+    )
 
 
 class Company(Base):
